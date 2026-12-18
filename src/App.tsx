@@ -1,9 +1,13 @@
 import { lazy, Suspense, useState } from 'react'
+import { useInvestigationStore } from './stores/investigationStore'
 import './App.css'
 
-type Screen = 'menu' | 'briefing' | 'apartment' | 'timeline'
+type Screen = 'menu' | 'briefing' | 'apartment' | 'timeline' | 'accusation' | 'revelation' | 'closed'
 const ApartmentGame = lazy(() => import('./components/ApartmentGame'))
 const TimelineBoard = lazy(() => import('./components/TimelineBoard'))
+const FinalAccusation = lazy(() => import('./components/FinalAccusation'))
+const RevelationChapter = lazy(() => import('./components/RevelationChapter'))
+const CaseResolution = lazy(() => import('./components/CaseResolution'))
 
 function CrimeScene() {
   return (
@@ -141,27 +145,78 @@ function CaseBriefing({ onReturn, onEnterApartment }: { onReturn: () => void; on
 
 function App() {
   const [screen, setScreen] = useState<Screen>('menu')
+  const discoveredEvidenceCount = useInvestigationStore((state) => state.discoveredEvidence.length)
+  const timelineUnlocked = useInvestigationStore((state) => state.timelineUnlocked)
+  const accusationSubmitted = useInvestigationStore((state) => state.accusation.submitted)
+  const caseClosed = useInvestigationStore((state) => state.caseClosed)
+
+  const canAccessTimeline = discoveredEvidenceCount === 8
+  const canAccessAccusation = canAccessTimeline && timelineUnlocked
+  const canAccessRevelation = canAccessAccusation && accusationSubmitted
+
+  function navigateToTimeline() {
+    if (canAccessTimeline) setScreen('timeline')
+  }
+
+  function navigateToAccusation() {
+    if (canAccessAccusation) setScreen('accusation')
+  }
+
+  function navigateToRevelation() {
+    if (canAccessRevelation) setScreen('revelation')
+  }
+
+  function navigateToClosedCase() {
+    if (!canAccessRevelation) return
+    useInvestigationStore.getState().closeCase()
+    if (useInvestigationStore.getState().caseClosed) setScreen('closed')
+  }
+
+  function renderGuardedScreen(): Screen {
+    if (screen === 'timeline' && !canAccessTimeline) return 'apartment'
+    if (screen === 'accusation' && !canAccessAccusation) return canAccessTimeline ? 'timeline' : 'apartment'
+    if (screen === 'revelation' && !canAccessRevelation) return canAccessAccusation ? 'accusation' : canAccessTimeline ? 'timeline' : 'apartment'
+    if (screen === 'closed' && (!canAccessRevelation || !caseClosed)) return canAccessRevelation ? 'revelation' : canAccessAccusation ? 'accusation' : 'apartment'
+    return screen
+  }
+
+  const activeScreen = renderGuardedScreen()
 
   return (
     <div className="app-shell">
-      {screen === 'menu' && <MainMenu onStart={() => setScreen('briefing')} />}
-      {screen === 'briefing' && (
+      {activeScreen === 'menu' && <MainMenu onStart={() => setScreen('briefing')} />}
+      {activeScreen === 'briefing' && (
         <CaseBriefing
           onReturn={() => setScreen('menu')}
           onEnterApartment={() => setScreen('apartment')}
         />
       )}
-      {screen === 'apartment' && (
+      {activeScreen === 'apartment' && (
         <Suspense fallback={<main className="screen apartment-loading">OPENING APARTMENT</main>}>
           <ApartmentGame
             onReturn={() => setScreen('briefing')}
-            onOpenTimeline={() => setScreen('timeline')}
+            onOpenTimeline={navigateToTimeline}
           />
         </Suspense>
       )}
-      {screen === 'timeline' && (
+      {activeScreen === 'timeline' && (
         <Suspense fallback={<main className="screen apartment-loading">OPENING CASE BOARD</main>}>
-          <TimelineBoard onReturn={() => setScreen('apartment')} />
+          <TimelineBoard onReturn={() => setScreen('apartment')} onOpenAccusation={navigateToAccusation} />
+        </Suspense>
+      )}
+      {activeScreen === 'accusation' && (
+        <Suspense fallback={<main className="screen apartment-loading">PREPARING FINAL REVIEW</main>}>
+          <FinalAccusation onReturn={() => setScreen('timeline')} onContinue={navigateToRevelation} />
+        </Suspense>
+      )}
+      {activeScreen === 'revelation' && (
+        <Suspense fallback={<main className="screen apartment-loading">ASSEMBLING EVIDENCE</main>}>
+          <RevelationChapter onReturnToAccusation={() => setScreen('accusation')} onCloseCase={navigateToClosedCase} />
+        </Suspense>
+      )}
+      {activeScreen === 'closed' && (
+        <Suspense fallback={<main className="screen apartment-loading">CLOSING CASE FILE</main>}>
+          <CaseResolution onRestart={() => setScreen('menu')} />
         </Suspense>
       )}
     </div>

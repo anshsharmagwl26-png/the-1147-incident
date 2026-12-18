@@ -9,9 +9,10 @@ import TimelineEventCard from './TimelineEventCard'
 
 type TimelineBoardProps = {
   onReturn: () => void
+  onOpenAccusation: () => void
 }
 
-function TimelineBoard({ onReturn }: TimelineBoardProps) {
+function TimelineBoard({ onReturn, onOpenAccusation }: TimelineBoardProps) {
   const [hintLevel, setHintLevel] = useState<0 | 1 | 2>(0)
   const [collectionOpen, setCollectionOpen] = useState(false)
   const [reviewingEvidenceId, setReviewingEvidenceId] = useState<EvidenceId | null>(null)
@@ -171,6 +172,11 @@ function TimelineBoard({ onReturn }: TimelineBoardProps) {
               <Send size={14} aria-hidden="true" /> SUBMIT TIMELINE
             </button>
             {timelineUnlocked && <span className="timeline-unlocked-note">RECONSTRUCTION VERIFIED / NEXT STAGE UNLOCKED</span>}
+            {timelineUnlocked && (
+              <button type="button" className="timeline-accusation-button" onClick={onOpenAccusation}>
+                MAKE FINAL ACCUSATION <Send size={14} aria-hidden="true" />
+              </button>
+            )}
           </section>
         </aside>
       </div>
