@@ -634,6 +634,167 @@
   letter-spacing: 1.4px;
 }
 
+.briefing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.apartment-screen {
+  height: 100svh;
+  min-height: min(500px, 100svh);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 18px;
+  padding-bottom: 24px;
+}
+
+.apartment-header {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.apartment-brand {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  color: #a4aca8;
+  font-size: 9px;
+  letter-spacing: 1.45px;
+}
+
+.apartment-location {
+  color: #89938e;
+}
+
+.apartment-return {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 1px solid rgba(181, 170, 136, 0.42);
+  border-radius: 0;
+  background: rgba(15, 21, 22, 0.8);
+  color: #d2cbb8;
+  cursor: pointer;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+}
+
+.apartment-return:hover {
+  border-color: #d1bc88;
+  color: #eee9dc;
+}
+
+.apartment-return:focus-visible {
+  outline: 2px solid #f0dfb0;
+  outline-offset: 3px;
+}
+
+.apartment-viewport {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(187, 184, 159, 0.28);
+  background: #101719;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.32), inset 0 0 40px rgba(0, 0, 0, 0.25);
+}
+
+.apartment-canvas-host,
+.apartment-canvas-host canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.apartment-canvas-host canvas {
+  outline: none;
+}
+
+.apartment-hud {
+  position: absolute;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  border: 1px solid rgba(192, 183, 151, 0.25);
+  background: rgba(12, 18, 19, 0.84);
+  color: #d4d0c3;
+  pointer-events: none;
+}
+
+.apartment-hud--top {
+  top: 20px;
+  left: 20px;
+  min-height: 54px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 5px;
+  padding: 8px 13px;
+}
+
+.hud-label,
+.apartment-coordinate {
+  color: #9c9b8e;
+  font-size: 8px;
+  letter-spacing: 1.5px;
+}
+
+.hud-area {
+  color: #e4dcc6;
+  font-family: var(--heading);
+  font-size: 17px;
+}
+
+.apartment-hud--bottom {
+  bottom: 18px;
+  left: 20px;
+  min-height: 40px;
+  gap: 5px;
+  padding: 0 10px;
+  font-size: 8px;
+  letter-spacing: 1.2px;
+}
+
+.apartment-hud--bottom kbd {
+  display: grid;
+  width: 20px;
+  height: 22px;
+  place-items: center;
+  border: 1px solid rgba(209, 195, 156, 0.35);
+  background: rgba(207, 195, 161, 0.08);
+  color: #e1dbc9;
+  font: inherit;
+}
+
+.hud-or {
+  padding: 0 5px;
+  color: #89938e;
+}
+
+.arrow-keys {
+  color: #e1dbc9;
+  font-size: 12px;
+  letter-spacing: 3px;
+  white-space: nowrap;
+}
+
+.apartment-coordinate {
+  position: absolute;
+  right: 18px;
+  bottom: 22px;
+  z-index: 2;
+  pointer-events: none;
+}
+
 @media (max-width: 900px) {
   .screen {
     padding-right: 5vw;
@@ -652,6 +813,10 @@
   .briefing-layout {
     grid-template-columns: minmax(190px, 0.65fr) minmax(410px, 1.35fr);
     gap: 5vw;
+  }
+
+  .apartment-brand {
+    gap: 14px;
   }
 }
 
@@ -780,6 +945,44 @@
     gap: 12px;
     font-size: 7px;
   }
+
+  .apartment-screen {
+    min-height: min(460px, 100svh);
+    padding-bottom: 18px;
+  }
+
+  .apartment-header {
+    align-items: flex-start;
+  }
+
+  .apartment-brand {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 8px;
+  }
+
+  .apartment-return {
+    min-height: 34px;
+    gap: 6px;
+    padding: 0 8px;
+    font-size: 8px;
+    letter-spacing: 0.8px;
+  }
+
+  .apartment-hud--top {
+    top: 12px;
+    left: 12px;
+  }
+
+  .apartment-hud--bottom {
+    bottom: 12px;
+    left: 12px;
+  }
+
+  .apartment-coordinate {
+    display: none;
+  }
 }
 
 @media (max-width: 390px) {
@@ -806,6 +1009,31 @@
 
   .action-button {
     min-width: 220px;
+  }
+
+  .briefing-actions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .apartment-return span {
+    max-width: 82px;
+    line-height: 1.35;
+  }
+
+  .apartment-hud--bottom {
+    gap: 3px;
+    padding: 0 6px;
+  }
+
+  .apartment-hud--bottom kbd {
+    width: 17px;
+    height: 20px;
+  }
+
+  .arrow-keys {
+    font-size: 10px;
+    letter-spacing: 1px;
   }
 }
 

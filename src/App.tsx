@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import './App.css'
 
-type Screen = 'menu' | 'briefing'
+type Screen = 'menu' | 'briefing' | 'apartment'
+const ApartmentGame = lazy(() => import('./components/ApartmentGame'))
 
 function CrimeScene() {
   return (
@@ -91,7 +92,7 @@ function MainMenu({ onStart }: { onStart: () => void }) {
   )
 }
 
-function CaseBriefing({ onReturn }: { onReturn: () => void }) {
+function CaseBriefing({ onReturn, onEnterApartment }: { onReturn: () => void; onEnterApartment: () => void }) {
   return (
     <main className="screen briefing-screen">
       <header className="topbar">
@@ -122,7 +123,10 @@ function CaseBriefing({ onReturn }: { onReturn: () => void }) {
             <span><span className="status-dot status-dot--red" /> INVESTIGATION AUTHORIZED</span>
             <span>DETECTIVE / ACTIVE</span>
           </div>
-          <ActionButton onClick={onReturn} secondary>RETURN TO MAIN MENU</ActionButton>
+          <div className="briefing-actions">
+            <ActionButton onClick={onEnterApartment}>ENTER APARTMENT</ActionButton>
+            <ActionButton onClick={onReturn} secondary>RETURN TO MAIN MENU</ActionButton>
+          </div>
         </section>
       </div>
 
@@ -139,9 +143,18 @@ function App() {
 
   return (
     <div className="app-shell">
-      {screen === 'menu'
-        ? <MainMenu onStart={() => setScreen('briefing')} />
-        : <CaseBriefing onReturn={() => setScreen('menu')} />}
+      {screen === 'menu' && <MainMenu onStart={() => setScreen('briefing')} />}
+      {screen === 'briefing' && (
+        <CaseBriefing
+          onReturn={() => setScreen('menu')}
+          onEnterApartment={() => setScreen('apartment')}
+        />
+      )}
+      {screen === 'apartment' && (
+        <Suspense fallback={<main className="screen apartment-loading">OPENING APARTMENT</main>}>
+          <ApartmentGame onReturn={() => setScreen('briefing')} />
+        </Suspense>
+      )}
     </div>
   )
 }
