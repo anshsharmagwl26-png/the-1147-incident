@@ -1544,7 +1544,7 @@
   height: 100svh;
   min-height: 100svh;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto minmax(0, 1fr) auto;
   gap: 0;
   overflow-y: auto;
   overflow-x: hidden;
@@ -1674,6 +1674,50 @@
   color: #aab4ae;
   font-size: 11px;
   line-height: 1.6;
+}
+
+.timeline-instructions {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(360px, 0.8fr);
+  align-items: center;
+  gap: 20px;
+  padding: 12px 15px;
+  border-left: 2px solid rgba(180, 154, 94, 0.68);
+  border-bottom: 1px solid rgba(180, 184, 166, 0.14);
+  background: rgba(10, 15, 16, 0.42);
+}
+
+.timeline-instructions p {
+  margin: 0;
+  color: #c2c6bc;
+  font-size: 10px;
+  line-height: 1.55;
+}
+
+.timeline-instructions ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline-instructions li {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: #ded8c7;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
+.timeline-instructions li span {
+  flex: 0 0 auto;
+  color: #c7ae70;
+  font-size: 7px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
 }
 
 .timeline-progress-stamp {
@@ -2055,8 +2099,22 @@
 }
 
 .night-lane-empty span {
+  display: grid;
+  gap: 4px;
   font-size: 10px;
   letter-spacing: 0.7px;
+}
+
+.night-lane-empty span strong {
+  color: #c5c6bb;
+  font-size: 9px;
+  font-weight: 600;
+}
+
+.night-lane-empty span small {
+  color: #788680;
+  font-size: 7px;
+  letter-spacing: 0.35px;
 }
 
 .night-lane-empty small {
@@ -2239,6 +2297,14 @@
   line-height: 1.45;
 }
 
+.timeline-control-hint {
+  display: block;
+  margin-top: 4px;
+  color: #7f8e88;
+  font-size: 8px;
+  line-height: 1.4;
+}
+
 .night-inspector-empty {
   margin: 0;
 }
@@ -2419,6 +2485,19 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-top: 12px;
+}
+
+.timeline-evidence-context-note {
+  margin: 10px 0 -3px;
+  color: #9da69f;
+  font-size: 8px;
+  line-height: 1.45;
+}
+
+.timeline-evidence-context-note strong {
+  color: #d0b876;
+  font-size: 7px;
+  letter-spacing: 0.7px;
 }
 
 .tray-evidence-card {
@@ -4522,4 +4601,12 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+}
+
+.tray-evidence-card.is-historical-context {
+  border-top: 1px solid rgba(192, 170, 113, 0.46);
+}
+
+.tray-evidence-card.is-historical-context .tray-evidence-body small {
+  color: #c1a665;
 }

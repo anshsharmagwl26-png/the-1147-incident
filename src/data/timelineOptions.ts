@@ -32,22 +32,22 @@ export type UnresolvedMomentMeta = {
 export const UNRESOLVED_MOMENTS: readonly UnresolvedMomentMeta[] = [
   {
     id: 'noah-arrival',
-    label: "Noah's arrival at Daniel's apartment",
-    prompt: 'Late-night building entry following a message',
+    label: 'Late-night arrival',
+    prompt: 'Compare the message with the visitor log.',
   },
   {
     id: 'mara-visit',
-    label: "Mara's visit and argument",
-    prompt: 'Earlier personal conversation and departure',
+    label: 'Unknown visitor (first visit)',
+    prompt: 'Compare the phone thread with the visitor log.',
   },
   {
     id: 'noah-confrontation',
-    label: 'The fatal confrontation',
-    prompt: 'Dispute near the incident hour',
+    label: 'Final confrontation',
+    prompt: 'Use the recorder and incident-time records.',
   },
   {
     id: 'ethan-visit',
-    label: "Ethan's visit",
-    prompt: 'Family visit regarding the theatre archive',
+    label: 'Unknown visitor (second visit)',
+    prompt: 'Compare the building entry and departure times.',
   },
 ] as const

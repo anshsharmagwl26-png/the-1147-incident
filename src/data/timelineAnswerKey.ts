@@ -3,7 +3,7 @@ import type { TimelineAction, TimelineActor } from './timelineOptions'
 
 export type CanonicalTimelineEvent = {
   id: string
-  actor: TimelineActor
+  actors: readonly TimelineActor[]
   action: TimelineAction
   time: string
   requiredEvidence: readonly EvidenceId[]
@@ -14,7 +14,7 @@ export type CanonicalTimelineEvent = {
 export const CANONICAL_TIMELINE: readonly CanonicalTimelineEvent[] = [
   {
     id: 'mara-visit',
-    actor: 'Mara Ellis',
+    actors: ['Mara Ellis'],
     action: "Visits Daniel's apartment and argues with him",
     time: '21:40',
     requiredEvidence: ['E2', 'E7'],
@@ -23,7 +23,7 @@ export const CANONICAL_TIMELINE: readonly CanonicalTimelineEvent[] = [
   },
   {
     id: 'ethan-visit',
-    actor: 'Ethan Reeves',
+    actors: ['Ethan Reeves'],
     action: "Visits Daniel's apartment and tries to dissuade him from reopening the old theatre incident",
     time: '22:25',
     requiredEvidence: ['E7'],
@@ -32,7 +32,7 @@ export const CANONICAL_TIMELINE: readonly CanonicalTimelineEvent[] = [
   },
   {
     id: 'noah-arrival',
-    actor: 'Noah Sen',
+    actors: ['Noah Sen'],
     action: 'Arrives at Daniel\'s apartment after Daniel contacts him about the recovered recording',
     time: '23:32',
     requiredEvidence: ['E6', 'E7'],
@@ -41,7 +41,7 @@ export const CANONICAL_TIMELINE: readonly CanonicalTimelineEvent[] = [
   },
   {
     id: 'noah-confrontation',
-    actor: 'Noah Sen',
+    actors: ['Daniel Reeves', 'Noah Sen'],
     action: 'Confronts Daniel about the recovered recording',
     time: '23:47',
     requiredEvidence: ['E1', 'E7', 'E8'],

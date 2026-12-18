@@ -2,7 +2,7 @@ import { ArrowLeft, BookOpen, Check, GripVertical, Minus, Plus, RotateCcw, Send,
 import { useMemo, useRef, useState } from 'react'
 import { EVIDENCE, EVIDENCE_BY_ID, type EvidenceId } from '../data/evidence'
 import { TIMELINE_HINTS } from '../data/timelineAnswerKey'
-import { UNRESOLVED_MOMENTS } from '../data/timelineOptions'
+import { TIMELINE_ACTORS, UNRESOLVED_MOMENTS } from '../data/timelineOptions'
 import { useInvestigationStore } from '../stores/investigationStore'
 import {
   formatTimelineTime,
@@ -95,6 +95,7 @@ function TimelineBoard({ onReturn, onOpenAccusation }: TimelineBoardProps) {
   const timelineSubmission = useInvestigationStore((state) => state.timelineSubmission)
   const timelineUnlocked = useInvestigationStore((state) => state.timelineUnlocked)
   const placeTimelineEvent = useInvestigationStore((state) => state.placeTimelineEvent)
+  const setTimelineEventActors = useInvestigationStore((state) => state.setTimelineEventActors)
   const unplaceTimelineEvent = useInvestigationStore((state) => state.unplaceTimelineEvent)
   const adjustTimelineEventTime = useInvestigationStore((state) => state.adjustTimelineEventTime)
   const attachTimelineEvidence = useInvestigationStore((state) => state.attachTimelineEvidence)
@@ -118,6 +119,7 @@ function TimelineBoard({ onReturn, onOpenAccusation }: TimelineBoardProps) {
 
   const supportedCount = timelineEvents.filter((event) => event.status === 'SUPPORTED').length
   const placedCount = timelineEvents.filter((event) => event.placed).length
+  const reconstructionComplete = timelineSubmission.status === 'correct'
   const selectedEvent = timelineEvents.find((event) => event.id === selectedEventId && event.placed)
     ?? placedChronological[0]
     ?? null
@@ -336,6 +338,15 @@ function TimelineBoard({ onReturn, onOpenAccusation }: TimelineBoardProps) {
         </div>
       </section>
 
+      <section className="timeline-instructions" aria-label="Timeline reconstruction instructions">
+        <p>Four key moments are missing their identities. Use the evidence you collected to identify who was involved and when each event happened. Select the correct participants, set the times, attach supporting evidence, then reconstruct the night.</p>
+        <ol>
+          <li><span>01</span> Identify who was involved.</li>
+          <li><span>02</span> Set the time and attach evidence.</li>
+          <li><span>03</span> Reconstruct the night to reveal the sequence.</li>
+        </ol>
+      </section>
+
       <div className="timeline-workspace-visual">
         <section className="night-track-panel" aria-labelledby="night-track-title">
           <header className="night-track-header">
@@ -378,7 +389,11 @@ function TimelineBoard({ onReturn, onOpenAccusation }: TimelineBoardProps) {
                         {placedEvent ? (
                           <>
                             <strong>{formatTimelineTime(placedEvent.time)}</strong>
-                            <small>{placedEvent.label}</small>
+                            <small>
+                              {reconstructionComplete
+                                ? `${placedEvent.actors.join(' + ')} · ${placedEvent.label}`
+                                : placedEvent.label}
+                            </small>
                           </>
                         ) : (
                           <>
@@ -411,11 +426,17 @@ function TimelineBoard({ onReturn, onOpenAccusation }: TimelineBoardProps) {
                 })}
 
                 <div
-                  className="night-incident-marker"
-                  style={{ left: `${INCIDENT_OFFSET_PERCENT}%` }}
+                  className={`night-incident-marker${reconstructionComplete ? ' is-verified' : ''}`}
+                  style={{
+                    left: `${INCIDENT_OFFSET_PERCENT}%`,
+                    ...(reconstructionComplete ? {
+                      filter: 'brightness(1.5)',
+                      transform: 'translateX(-50%) scale(1.08)',
+                    } : {}),
+                  }}
                   aria-label="11:47 PM incident focal marker"
                 >
-                  <span className="night-incident-tag">11:47 PM · INCIDENT</span>
+                  <span className="night-incident-tag">11:47 PM · {reconstructionComplete ? 'VERIFIED' : 'INCIDENT'}</span>
                 </div>
 
                 {previewPercent !== null && momentDrag?.previewTime && (
@@ -481,11 +502,11 @@ function TimelineBoard({ onReturn, onOpenAccusation }: TimelineBoardProps) {
                     >
                       {!event.placed ? (
                         <div className="night-lane-empty">
-                          <span>{event.label}</span>
+                          <span><strong>{event.label}</strong><small>Identify the participant, then place this moment at its recorded time.</small></span>
                           <small>
                             {isLaneArmed
-                              ? 'Tap anywhere along this lane to place'
-                              : 'Drag token here or tap token to place'}
+                              ? 'Tap the ruler to place'
+                              : 'Select a token to place'}
                           </small>
                         </div>
                       ) : (
@@ -527,6 +548,33 @@ function TimelineBoard({ onReturn, onOpenAccusation }: TimelineBoardProps) {
                         ? 'Drag or tap evidence cards below to support this placement.'
                         : 'Fine-tune the minute position or verify the reconstruction.')}
                   </p>
+                  <span className="timeline-board-kicker">PARTICIPANTS / SELECT WHO WAS INVOLVED</span>
+                  <small className="timeline-control-hint">Use the visitor log, messages, and recorder. Select every person supported by the record.</small>
+                  <div className="night-inspector-controls" role="group" aria-label={`Select people involved in ${selectedEvent.label}`}>
+                    {TIMELINE_ACTORS.map((actor) => {
+                      const selected = selectedEvent.actors.includes(actor)
+                      return (
+                        <button
+                          key={actor}
+                          type="button"
+                          aria-pressed={selected}
+                          className={`night-action-button${selected ? '' : ' night-action-button--muted'}`}
+                          onClick={() => {
+                            const actors = selectedEvent.id === 'noah-confrontation'
+                              ? selected
+                                ? selectedEvent.actors.filter((person) => person !== actor)
+                                : [...selectedEvent.actors, actor]
+                              : selected
+                                ? []
+                                : [actor]
+                            setTimelineEventActors(selectedEvent.id, actors)
+                          }}
+                        >
+                          {actor}
+                        </button>
+                      )
+                    })}
+                  </div>
                 </div>
                 <div className="night-inspector-controls">
                   <div className="night-nudge-group" role="group" aria-label="Adjust placed time">
@@ -642,15 +690,17 @@ function TimelineBoard({ onReturn, onOpenAccusation }: TimelineBoardProps) {
                 {selectedEvent ? `PINNING TO: ${selectedEvent.label}` : 'DRAG TO MARKER'}
               </span>
             </header>
+            <p className="timeline-evidence-context-note"><strong>HISTORICAL CONTEXT:</strong> E3, E4, and E5 concern the earlier theatre incident. They do not prove tonight’s event times.</p>
             <div className="evidence-tray-grid">
               {availableEvidence.map((item) => {
                 const pinnedToSelected = selectedEvent?.evidenceIds.includes(item.id) ?? false
                 const usageCount = evidenceUsageCount.get(item.id) ?? 0
+                const historicalContext = ['E3', 'E4', 'E5'].includes(item.id)
 
                 return (
                   <div
                     key={item.id}
-                    className={`tray-evidence-card${pinnedToSelected ? ' is-pinned-selected' : ''}`}
+                    className={`tray-evidence-card${pinnedToSelected ? ' is-pinned-selected' : ''}${historicalContext ? ' is-historical-context' : ''}`}
                     onPointerDown={(event) => handleEvidencePointerDown(event, item.id, false)}
                     onPointerMove={handleEvidencePointerMove}
                     onPointerUp={(event) => handleEvidencePointerUp(event, item.id)}
@@ -683,7 +733,7 @@ function TimelineBoard({ onReturn, onOpenAccusation }: TimelineBoardProps) {
                         {usageCount > 0 && <span className="tray-evidence-usage">×{usageCount}</span>}
                       </span>
                       <strong>{item.title}</strong>
-                      <small>{item.category}</small>
+                      <small>{historicalContext ? 'HISTORICAL CONTEXT / NOT TONIGHT' : `${item.category} / TONIGHT`}</small>
                     </button>
                     <button
                       type="button"

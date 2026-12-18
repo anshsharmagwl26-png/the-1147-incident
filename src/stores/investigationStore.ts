@@ -12,14 +12,14 @@ import {
 } from '../utils/timelineValidation'
 import type { TimelineEvent, TimelineSubmission } from '../types/timeline'
 import { CANONICAL_TIMELINE } from '../data/timelineAnswerKey'
-import { UNRESOLVED_MOMENTS } from '../data/timelineOptions'
+import { TIMELINE_ACTORS, UNRESOLVED_MOMENTS, type TimelineActor } from '../data/timelineOptions'
 import { DECISE_EVIDENCE, MOTIVES, REVELATION_CHAPTERS, SUSPECTS } from '../data/caseResolution'
 import type { MotiveId, SuspectId } from '../data/caseResolution'
 import type { BoardConnection, BoardFeedback, BoardNodeId, BoardPosition } from '../types/evidenceBoard'
 import { createInitialBoardPositions, evaluateBoardPair, evaluateNewConnection, makeConnectionId } from '../utils/evidenceBoard'
 
 const INVESTIGATION_STORAGE_KEY = 'the-1147-incident-investigation'
-const INVESTIGATION_STORAGE_VERSION = 1
+const INVESTIGATION_STORAGE_VERSION = 2
 
 const safeStorage: StateStorage = {
   getItem: (name) => {
@@ -57,7 +57,7 @@ function createInitialTimelineEvents(): TimelineEvent[] {
     return {
       id: moment.id,
       label: moment.label,
-      actor: canonical?.actor ?? '',
+      actors: [],
       action: canonical?.action ?? '',
       time: '',
       placed: false,
@@ -121,6 +121,7 @@ type InvestigationState = {
   chapterFeedback: string
   caseClosed: boolean
   placeTimelineEvent: (id: string, time: string) => void
+  setTimelineEventActors: (id: string, actors: TimelineActor[]) => void
   unplaceTimelineEvent: (id: string) => void
   adjustTimelineEventTime: (id: string, deltaMinutes: number) => void
   attachTimelineEvidence: (id: string, evidenceId: EvidenceId) => void
@@ -138,7 +139,7 @@ type InvestigationState = {
   resetInvestigation: () => void
 }
 
-type PersistedTimelineEvent = Pick<TimelineEvent, 'id' | 'time' | 'placed' | 'evidenceIds'>
+type PersistedTimelineEvent = Pick<TimelineEvent, 'id' | 'actors' | 'time' | 'placed' | 'evidenceIds'>
 type PersistedAccusation = Pick<AccusationState, 'selectedSuspect' | 'selectedMotive' | 'selectedEvidence' | 'submitted'>
 type PersistedInvestigationState = {
   discoveredEvidence: EvidenceId[]
@@ -175,6 +176,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isEvidenceId(value: unknown): value is EvidenceId {
   return typeof value === 'string' && EVIDENCE.some((item) => item.id === value)
+}
+
+function isTimelineActor(value: unknown): value is TimelineActor {
+  return typeof value === 'string' && TIMELINE_ACTORS.includes(value as TimelineActor)
 }
 
 function restorePersistedState(persisted: unknown, current: InvestigationState): InvestigationState {
@@ -233,7 +238,10 @@ function restorePersistedState(persisted: unknown, current: InvestigationState):
     const evidenceIds = isRecord(savedEvent) && Array.isArray(savedEvent.evidenceIds)
       ? [...new Set(savedEvent.evidenceIds.filter(isEvidenceId).filter((id) => discoveredSet.has(id)))]
       : []
-    const restored = { ...initialEvent, time: placed ? time : '', placed, evidenceIds }
+    const actors = isRecord(savedEvent) && Array.isArray(savedEvent.actors)
+      ? [...new Set(savedEvent.actors.filter(isTimelineActor))]
+      : []
+    const restored = { ...initialEvent, actors, time: placed ? time : '', placed, evidenceIds }
     const result = placed ? evaluateTimelineEvent(restored) : undefined
     return {
       ...restored,
@@ -362,6 +370,19 @@ export const useInvestigationStore = create<InvestigationState>()(persist((set) 
     timelineEvents: state.timelineEvents.map((event) => {
       if (event.id !== id) return event
       const updated: TimelineEvent = { ...event, time, placed: true }
+      return {
+        ...updated,
+        status: getDraftEventStatus(updated),
+        feedback: '',
+        matchedEventId: undefined,
+      }
+    }),
+    timelineSubmission: emptyTimelineSubmission(),
+  })),
+  setTimelineEventActors: (id, actors) => set((state) => ({
+    timelineEvents: state.timelineEvents.map((event) => {
+      if (event.id !== id) return event
+      const updated: TimelineEvent = { ...event, actors: [...new Set(actors)] }
       return {
         ...updated,
         status: getDraftEventStatus(updated),
@@ -596,8 +617,9 @@ export const useInvestigationStore = create<InvestigationState>()(persist((set) 
     discoveredEvidence: state.discoveredEvidence,
     boardPositions: state.boardPositions,
     boardConnections: state.boardConnections,
-    timelineEvents: state.timelineEvents.map(({ id, time, placed, evidenceIds }) => ({
+    timelineEvents: state.timelineEvents.map(({ id, actors, time, placed, evidenceIds }) => ({
       id,
+      actors,
       time,
       placed,
       evidenceIds,
@@ -613,7 +635,23 @@ export const useInvestigationStore = create<InvestigationState>()(persist((set) 
     currentChapter: state.currentChapter,
     caseClosed: state.caseClosed,
   }),
-  migrate: () => {
+  migrate: (persistedState, version) => {
+    if (version === 1 && isRecord(persistedState)) {
+      return {
+        ...persistedState,
+        timelineEvents: [],
+        timelineUnlocked: false,
+        accusation: {
+          selectedSuspect: null,
+          selectedMotive: null,
+          selectedEvidence: [],
+          submitted: false,
+        },
+        completedChapters: [],
+        currentChapter: 0,
+        caseClosed: false,
+      } as unknown as PersistedInvestigationState
+    }
     safeStorage.removeItem(INVESTIGATION_STORAGE_KEY)
     return {} as PersistedInvestigationState
   },

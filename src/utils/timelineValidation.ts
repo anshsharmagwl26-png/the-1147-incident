@@ -64,15 +64,19 @@ export function formatTimelineTime(value: string): string {
 }
 
 export function getDraftEventStatus(
-  event: Pick<TimelineEvent, 'actor' | 'action' | 'time' | 'placed' | 'evidenceIds'>,
+  event: Pick<TimelineEvent, 'actors' | 'action' | 'time' | 'placed' | 'evidenceIds'>,
 ): TimelineEventStatus {
   if (!event.placed || parseTimelineTime(event.time) === undefined) return 'INCOMPLETE'
-  return event.actor && event.action && event.evidenceIds.length > 0 ? 'PROPOSED' : 'INCOMPLETE'
+  return event.actors.length > 0 && event.action && event.evidenceIds.length > 0 ? 'PROPOSED' : 'INCOMPLETE'
 }
 
 export function validateTimelineEvent(event: TimelineEvent): EventValidationResult {
-  if (!event.placed || !event.actor || !event.action || !event.time) {
-    return { status: 'INCOMPLETE', feedback: 'Place this moment on the night track and attach supporting evidence.' }
+  if (!event.placed || !event.time) {
+    return { status: 'INCOMPLETE', feedback: 'Place this moment on the night track and compare its time with the records.' }
+  }
+
+  if (event.actors.length === 0) {
+    return { status: 'INCOMPLETE', feedback: 'Identify who was present using the messages and lobby record.' }
   }
 
   const minutes = parseTimelineTime(event.time)
@@ -80,13 +84,20 @@ export function validateTimelineEvent(event: TimelineEvent): EventValidationResu
     return { status: 'CONTRADICTED', feedback: 'Placed time falls outside the 9:00 PM to 12:00 AM window.' }
   }
 
-  const canonicalEvent = CANONICAL_TIMELINE.find((candidate) => candidate.action === event.action)
+  const canonicalEvent = CANONICAL_TIMELINE.find((candidate) => candidate.id === event.id)
   if (!canonicalEvent) {
     return { status: 'CONTRADICTED', feedback: 'This moment does not match the case records.' }
   }
 
-  if (event.actor !== canonicalEvent.actor) {
-    return { status: 'CONTRADICTED', feedback: 'The named visitor conflicts with the lobby log or the recipient recorded in the message.' }
+  const selectedActors = [...event.actors].sort()
+  const expectedActors = [...canonicalEvent.actors].sort()
+  if (selectedActors.length !== expectedActors.length || selectedActors.some((actor, index) => actor !== expectedActors[index])) {
+    return {
+      status: 'CONTRADICTED',
+      feedback: event.id === 'noah-confrontation'
+        ? 'The selected participants conflict with the speakers identified in the voice recorder.'
+        : 'The selected visitor conflicts with the names and times in the message or lobby record.',
+    }
   }
 
   if (event.evidenceIds.some((id) => ARCHIVE_EVIDENCE_IDS.has(id))) {

@@ -7,7 +7,7 @@ export type TimelineSubmissionStatus = 'unsubmitted' | 'incorrect' | 'correct'
 export type TimelineEvent = {
   id: string
   label: string
-  actor: TimelineActor | ''
+  actors: TimelineActor[]
   action: TimelineAction | ''
   time: string
   placed: boolean
