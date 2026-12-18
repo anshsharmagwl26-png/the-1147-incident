@@ -43,18 +43,18 @@ function CaseResolution({ onRestart }: CaseResolutionProps) {
       <section className="case-resolution-hero">
         <p className="eyebrow"><span className="eyebrow-rule" /> FINAL REPORT / 17 OCTOBER</p>
         <h1>THE 11:47<br /><span>INCIDENT</span></h1>
-        <p className="case-resolution-subtitle">The evidence has been assembled. The record is complete.</p>
+        <p className="case-resolution-subtitle">The strongest attribution is supported. The physical cause remains undetermined.</p>
       </section>
       <div className="case-resolution-grid">
         <section className="resolution-culprit-panel">
-          <span className="timeline-board-kicker">CULPRIT IDENTIFIED</span>
+          <span className="timeline-board-kicker">MOST STRONGLY IMPLICATED</span>
           <div className="resolution-suspect-mark" aria-hidden="true"><i /><b>NS</b></div>
           <h2>{suspect.name}</h2>
           <p>{suspect.description}</p>
         </section>
         <section className="resolution-facts-panel">
-          <div><span>MOTIVE</span><strong>{motive.label}</strong></div>
-          <div><span>DECISIVE EVIDENCE</span><strong>{DECISE_EVIDENCE.map((id) => `${id} · ${EVIDENCE_BY_ID[id].title}`).join('  /  ')}</strong></div>
+          <div><span>MOTIVE / INFERRED FROM THE RECORD</span><strong>{motive.label}</strong></div>
+          <div><span>ESTABLISHED RECORD</span><strong>{DECISE_EVIDENCE.map((id) => `${id} · ${EVIDENCE_BY_ID[id].title}`).join('  /  ')}</strong></div>
           <div><span>CASE ACCOUNT</span><p>{FINAL_ACCOUNT}</p></div>
         </section>
       </div>

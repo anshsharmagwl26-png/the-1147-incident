@@ -1,5 +1,12 @@
+import { EVIDENCE_BY_ID, type EvidenceId } from '../data/evidence'
 import { CANONICAL_EVENT_ORDER, CANONICAL_TIMELINE } from '../data/timelineAnswerKey'
 import type { TimelineEvent, TimelineEventStatus } from '../types/timeline'
+
+export const TIMELINE_START_MINUTES = 21 * 60
+export const TIMELINE_END_MINUTES = 24 * 60
+export const TIMELINE_SPAN_MINUTES = TIMELINE_END_MINUTES - TIMELINE_START_MINUTES
+
+const ARCHIVE_EVIDENCE_IDS = new Set<EvidenceId>(['E3', 'E4', 'E5'])
 
 export type EventValidationResult = {
   status: TimelineEventStatus
@@ -18,58 +25,109 @@ export function parseTimelineTime(value: string): number | undefined {
   if (!match) return undefined
   const hours = Number(match[1])
   const minutes = Number(match[2])
+  if (hours === 24 && minutes === 0) return TIMELINE_END_MINUTES
   if (hours > 23 || minutes > 59) return undefined
   return hours * 60 + minutes
 }
 
-export function formatTimelineTime(value: string): string {
-  const minutes = parseTimelineTime(value)
-  if (minutes === undefined) return 'TIME NOT SET'
-  const hours = Math.floor(minutes / 60)
-  const displayHour = hours % 12 || 12
-  return `${displayHour}:${String(minutes % 60).padStart(2, '0')} ${hours >= 12 ? 'PM' : 'AM'}`
+export function minutesToTimelineString(totalMinutes: number): string {
+  const clamped = Math.round(Math.min(TIMELINE_END_MINUTES, Math.max(TIMELINE_START_MINUTES, totalMinutes)))
+  const hours = Math.floor(clamped / 60)
+  const minutes = clamped % 60
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`
 }
 
-export function getDraftEventStatus(event: Pick<TimelineEvent, 'actor' | 'action' | 'time' | 'evidenceIds'>): TimelineEventStatus {
-  return event.actor && event.action && parseTimelineTime(event.time) !== undefined && event.evidenceIds.length > 0
-    ? 'PROPOSED'
-    : 'INCOMPLETE'
+export function timelineStringToOffset(value: string): number | null {
+  const minutes = parseTimelineTime(value)
+  if (minutes === undefined) return null
+  if (minutes < TIMELINE_START_MINUTES || minutes > TIMELINE_END_MINUTES) return null
+  return minutes - TIMELINE_START_MINUTES
+}
+
+export function getTimelinePercent(value: string): number {
+  const offset = timelineStringToOffset(value)
+  if (offset === null) return 50
+  return (offset / TIMELINE_SPAN_MINUTES) * 100
+}
+
+export function getClampedCardPercent(percent: number): number {
+  return Math.min(89, Math.max(11, percent))
+}
+
+export function formatTimelineTime(value: string): string {
+  const minutes = parseTimelineTime(value)
+  if (minutes === undefined) return 'UNPLACED'
+  const hours = Math.floor(minutes / 60)
+  const displayHour = hours % 12 || 12
+  const period = hours >= 12 && hours < 24 ? 'PM' : 'AM'
+  return `${displayHour}:${String(minutes % 60).padStart(2, '0')} ${period}`
+}
+
+export function getDraftEventStatus(
+  event: Pick<TimelineEvent, 'actor' | 'action' | 'time' | 'placed' | 'evidenceIds'>,
+): TimelineEventStatus {
+  if (!event.placed || parseTimelineTime(event.time) === undefined) return 'INCOMPLETE'
+  return event.actor && event.action && event.evidenceIds.length > 0 ? 'PROPOSED' : 'INCOMPLETE'
 }
 
 export function validateTimelineEvent(event: TimelineEvent): EventValidationResult {
-  if (!event.actor || !event.action || !event.time) {
-    return { status: 'INCOMPLETE', feedback: 'Add an actor, action, and exact time before validating this event.' }
+  if (!event.placed || !event.actor || !event.action || !event.time) {
+    return { status: 'INCOMPLETE', feedback: 'Place this moment on the night track and attach supporting evidence.' }
   }
 
   const minutes = parseTimelineTime(event.time)
-  if (minutes === undefined) {
-    return { status: 'CONTRADICTED', feedback: 'This is not a valid clock time. Enter an exact time and compare it with the original records.' }
+  if (minutes === undefined || minutes < TIMELINE_START_MINUTES || minutes > TIMELINE_END_MINUTES) {
+    return { status: 'CONTRADICTED', feedback: 'Placed time falls outside the 9:00 PM to 12:00 AM window.' }
   }
 
   const canonicalEvent = CANONICAL_TIMELINE.find((candidate) => candidate.action === event.action)
   if (!canonicalEvent) {
-    return { status: 'CONTRADICTED', feedback: 'That action is not established for this moment. Compare the message, visitor, and recording details.' }
+    return { status: 'CONTRADICTED', feedback: 'This moment does not match the case records.' }
   }
 
   if (event.actor !== canonicalEvent.actor) {
-    return { status: 'CONTRADICTED', feedback: 'The attribution conflicts with the available records. Recheck who the messages and lobby log place at the apartment.' }
+    return { status: 'CONTRADICTED', feedback: 'The named visitor conflicts with the lobby log or the recipient recorded in the message.' }
+  }
+
+  if (event.evidenceIds.some((id) => ARCHIVE_EVIDENCE_IDS.has(id))) {
+    return {
+      status: 'CONTRADICTED',
+      feedback: 'Historical theatre records (E3–E5) are background context, not proof of tonight’s timeline.',
+    }
   }
 
   if (event.time !== canonicalEvent.time || minutes !== parseTimelineTime(canonicalEvent.time)) {
-    return { status: 'CONTRADICTED', feedback: 'The submitted time conflicts with the available record. Check the original timestamps; they are not rounded.' }
+    const sources = canonicalEvent.requiredEvidence
+      .map((id) => EVIDENCE_BY_ID[id].title)
+      .join(' and ')
+    return {
+      status: 'CONTRADICTED',
+      feedback: `The placement conflicts with ${sources}. Recheck whether this record marks a message, a building entry, or the recorded confrontation.`,
+    }
+  }
+
+  const hasUnexpectedTonightRecord = event.evidenceIds.some((id) => !canonicalEvent.requiredEvidence.includes(id))
+  if (hasUnexpectedTonightRecord) {
+    return {
+      status: 'CONTRADICTED',
+      feedback: 'One or more attached records belong to a different moment of the night.',
+    }
   }
 
   const hasRequiredEvidence = canonicalEvent.requiredEvidence.every((id) => event.evidenceIds.includes(id))
   if (!hasRequiredEvidence) {
+    const missingIds = canonicalEvent.requiredEvidence.filter((id) => !event.evidenceIds.includes(id))
+    const missingSources = missingIds.map((id) => EVIDENCE_BY_ID[id].category.toLowerCase())
+    const uniqueSources = [...new Set(missingSources)].join(' and ')
     return {
       status: 'INCOMPLETE',
-      feedback: 'The evidence chain is insufficient. Attach records that directly corroborate this event; E3-E5 describe the older theatre incident, not tonight.',
+      feedback: `This moment is not yet supported. Look for the ${uniqueSources} that independently corroborate it.`,
     }
   }
 
   return {
     status: 'SUPPORTED',
-    feedback: 'Supported. The attached records corroborate this event.',
+    feedback: 'Supported by the attached records.',
     matchedEventId: canonicalEvent.id,
   }
 }
@@ -78,7 +136,7 @@ export function validateTimelineOrder(events: readonly TimelineEvent[]): Chronol
   if (events.length !== CANONICAL_EVENT_ORDER.length) {
     return {
       status: 'incorrect',
-      feedback: 'Four supported event cards are needed before the sequence can be checked.',
+      feedback: 'Place and verify all four moments on the night track.',
       outOfOrderCards: [],
     }
   }
@@ -88,7 +146,7 @@ export function validateTimelineOrder(events: readonly TimelineEvent[]): Chronol
   if (uniqueMatchedIds.size !== CANONICAL_EVENT_ORDER.length || matchedIds.some((id) => !id)) {
     return {
       status: 'incorrect',
-      feedback: 'The four cards must account for four distinct moments. Compare the visitor log and message records, then revise the cards.',
+      feedback: 'All four distinct moments must be verified before completing the timeline.',
       outOfOrderCards: [],
     }
   }
@@ -105,16 +163,14 @@ export function validateTimelineOrder(events: readonly TimelineEvent[]): Chronol
     const cards = [...new Set(outOfOrderCards)]
     return {
       status: 'incorrect',
-      feedback: cards.length > 0
-        ? `Cards ${cards.join(' and ')} are out of sequence. Compare the visitor times in E7 with the message and recording timestamps.`
-        : 'The sequence conflicts with the records. Compare the visitor times in E7 with the message and recording timestamps.',
+      feedback: 'The event order conflicts with the lobby CCTV, message, and audio timestamps.',
       outOfOrderCards: cards,
     }
   }
 
   return {
     status: 'correct',
-    feedback: 'The sequence is consistent with the collected evidence. Reconstruction complete; the next investigation stage is unlocked.',
+    feedback: 'The visitor windows, message, and recorded confrontation now align. Reconstruction verified; the final accusation is unlocked.',
     outOfOrderCards: [],
   }
 }

@@ -67,7 +67,7 @@ export const EVIDENCE: readonly EvidenceItem[] = [
     content: [
       'ORPHEUM THEATRE · SERVICE ACCESS LOG',
       'DATE: 14 OCT / FOUR YEARS PRIOR',
-      'REQUESTED BY: ETHAN COLE',
+      'REQUESTED BY: ETHAN REEVES',
       'ACCESS: SERVICE KEY · APPROVED',
     ],
     visual: 'key-record',

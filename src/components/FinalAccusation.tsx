@@ -44,13 +44,14 @@ function FinalAccusation({ onReturn, onContinue }: FinalAccusationProps) {
       <section className="accusation-intro">
         <p className="eyebrow"><span className="eyebrow-rule" /> INVESTIGATION AUTHORIZED / FINAL REVIEW</p>
         <h1>MAKE YOUR<br /><span>ACCUSATION</span></h1>
-        <p>Identify who confronted Daniel, establish the motive, and submit the records that connect them to the critical hour.</p>
+        <p>Weigh the established record against the strongest explanation. The evidence supports an attribution; it does not establish exactly what happened after the impact.</p>
         <div className="accusation-stage-track"><span className="is-active">01 / SUSPECT</span><i /><span className="is-active">02 / MOTIVE</span><i /><span className="is-active">03 / EVIDENCE</span></div>
+        <p className="evidence-chain-note"><Fingerprint size={14} /> ESTABLISHED: message, visitor window, confrontation. INFERRED: why Noah feared the recovered recording.</p>
       </section>
 
       <div className="accusation-form">
         <section className="accusation-section" aria-labelledby="suspect-heading">
-          <header className="accusation-section-heading"><span>01</span><div><h2 id="suspect-heading">IDENTIFY THE CULPRIT</h2><p>Who was present during the recorded confrontation?</p></div></header>
+          <header className="accusation-section-heading"><span>01</span><div><h2 id="suspect-heading">IDENTIFY THE RESPONSIBLE SUSPECT</h2><p>Who is most strongly implicated by the records around Daniel’s death?</p></div></header>
           <div className="suspect-grid">
             {SUSPECTS.map((suspect) => (
               <button
@@ -83,22 +84,23 @@ function FinalAccusation({ onReturn, onContinue }: FinalAccusationProps) {
         </section>
 
         <section className="accusation-section" aria-labelledby="decisive-heading">
-          <header className="accusation-section-heading"><span>03</span><div><h2 id="decisive-heading">PRESENT THE EVIDENCE</h2><p>Select the records that establish contact, opportunity, and confrontation.</p></div></header>
+          <header className="accusation-section-heading"><span>03</span><div><h2 id="decisive-heading">PRESENT THE EVIDENCE</h2><p>Connect the concealed past to contact, opportunity, and the confrontation.</p></div></header>
           <div className="decisive-evidence-grid">
             {availableEvidence.map((item) => {
               const selected = accusation.selectedEvidence.includes(item.id)
               const decisive = DECISE_EVIDENCE.includes(item.id)
+              const historicalMotiveRecord = item.id === 'E5'
               return (
                 <label className={`decisive-evidence-choice${selected ? ' is-selected' : ''}`} key={item.id}>
                   <input type="checkbox" checked={selected} onChange={() => toggleEvidenceItem(item.id)} disabled={accusation.submitted} />
                   <span className="decisive-evidence-id">{item.id}</span>
-                  <span className="decisive-evidence-copy"><strong>{item.title}</strong><small>{item.category}{decisive ? ' / PRESENT-NIGHT RECORD' : ' / CONTEXT'}</small></span>
+                  <span className="decisive-evidence-copy"><strong>{item.title}</strong><small>{item.category}{historicalMotiveRecord ? ' / HISTORICAL MOTIVE CONTEXT' : decisive ? ' / PRESENT-NIGHT RECORD' : ' / CONTEXT'}</small></span>
                   <span className="decisive-evidence-check"><Check size={13} /></span>
                 </label>
               )
             })}
           </div>
-          <p className="evidence-chain-note"><Fingerprint size={14} /> A complete chain needs a message, a verified visit, and a recording of the confrontation.</p>
+          <p className="evidence-chain-note"><Fingerprint size={14} /> E5 supports motive context. E6, E7, and E8 establish contact, presence, and confrontation; none establishes the physical cause.</p>
         </section>
 
         <footer className="accusation-submit-row">

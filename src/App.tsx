@@ -1,5 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { useInvestigationStore } from './stores/investigationStore'
+import { getUnlockedDeductions } from './utils/evidenceBoard'
 import './App.css'
 
 type Screen = 'menu' | 'briefing' | 'apartment' | 'timeline' | 'accusation' | 'revelation' | 'closed'
@@ -54,7 +55,7 @@ function ActionButton({ children, onClick, secondary = false }: {
   )
 }
 
-function MainMenu({ onStart }: { onStart: () => void }) {
+function MainMenu({ onStart, onResume, hasProgress }: { onStart: () => void; onResume: () => void; hasProgress: boolean }) {
   return (
     <main className="screen menu-screen">
       <header className="topbar">
@@ -70,8 +71,10 @@ function MainMenu({ onStart }: { onStart: () => void }) {
           <p className="teaser">
             An apparent accident. A room full of contradictions. Reconstruct the final night and uncover what really happened.
           </p>
-          <ActionButton onClick={onStart}>START INVESTIGATION</ActionButton>
-          <p className="menu-note"><span className="status-dot" /> A CASE FILE / 10—15 MINUTES</p>
+          <ActionButton onClick={hasProgress ? onResume : onStart}>
+            {hasProgress ? 'CONTINUE INVESTIGATION' : 'START INVESTIGATION'}
+          </ActionButton>
+          <p className="menu-note"><span className="status-dot" /> {hasProgress ? 'CASE FILE / PROGRESS SAVED' : 'A CASE FILE / 10—15 MINUTES'}</p>
         </section>
 
         <div className="scene-wrap">
@@ -146,11 +149,25 @@ function CaseBriefing({ onReturn, onEnterApartment }: { onReturn: () => void; on
 function App() {
   const [screen, setScreen] = useState<Screen>('menu')
   const discoveredEvidenceCount = useInvestigationStore((state) => state.discoveredEvidence.length)
+  const boardConnections = useInvestigationStore((state) => state.boardConnections)
   const timelineUnlocked = useInvestigationStore((state) => state.timelineUnlocked)
   const accusationSubmitted = useInvestigationStore((state) => state.accusation.submitted)
   const caseClosed = useInvestigationStore((state) => state.caseClosed)
+  const hasProgress = useInvestigationStore((state) => (
+    state.discoveredEvidence.length > 0
+    || state.boardConnections.length > 0
+    || state.timelineEvents.some((event) => event.placed || event.evidenceIds.length > 0)
+    || state.timelineUnlocked
+    || state.accusation.selectedSuspect !== null
+    || state.accusation.selectedMotive !== null
+    || state.accusation.selectedEvidence.length > 0
+    || state.accusation.submitted
+    || state.completedChapters.length > 0
+    || state.caseClosed
+  ))
 
-  const canAccessTimeline = discoveredEvidenceCount === 8
+  const completedDeductions = getUnlockedDeductions(boardConnections).length
+  const canAccessTimeline = discoveredEvidenceCount === 8 && completedDeductions === 3
   const canAccessAccusation = canAccessTimeline && timelineUnlocked
   const canAccessRevelation = canAccessAccusation && accusationSubmitted
 
@@ -172,6 +189,14 @@ function App() {
     if (useInvestigationStore.getState().caseClosed) setScreen('closed')
   }
 
+  function resumeInvestigation() {
+    if (caseClosed) setScreen('closed')
+    else if (accusationSubmitted) setScreen('revelation')
+    else if (timelineUnlocked) setScreen('accusation')
+    else if (canAccessTimeline) setScreen('timeline')
+    else setScreen('apartment')
+  }
+
   function renderGuardedScreen(): Screen {
     if (screen === 'timeline' && !canAccessTimeline) return 'apartment'
     if (screen === 'accusation' && !canAccessAccusation) return canAccessTimeline ? 'timeline' : 'apartment'
@@ -184,7 +209,13 @@ function App() {
 
   return (
     <div className="app-shell">
-      {activeScreen === 'menu' && <MainMenu onStart={() => setScreen('briefing')} />}
+      {activeScreen === 'menu' && (
+        <MainMenu
+          onStart={() => setScreen('briefing')}
+          onResume={resumeInvestigation}
+          hasProgress={hasProgress}
+        />
+      )}
       {activeScreen === 'briefing' && (
         <CaseBriefing
           onReturn={() => setScreen('menu')}

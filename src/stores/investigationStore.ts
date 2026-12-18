@@ -1,11 +1,49 @@
 import { create } from 'zustand'
-import type { EvidenceId } from '../data/evidence'
-import { getDraftEventStatus, validateTimelineEvent as evaluateTimelineEvent, validateTimelineOrder } from '../utils/timelineValidation'
+import { createJSONStorage, persist, type StateStorage } from 'zustand/middleware'
+import { EVIDENCE, type EvidenceId } from '../data/evidence'
+import {
+  getDraftEventStatus,
+  minutesToTimelineString,
+  parseTimelineTime,
+  TIMELINE_END_MINUTES,
+  TIMELINE_START_MINUTES,
+  validateTimelineEvent as evaluateTimelineEvent,
+  validateTimelineOrder,
+} from '../utils/timelineValidation'
 import type { TimelineEvent, TimelineSubmission } from '../types/timeline'
-import { DECISE_EVIDENCE, MOTIVES, REVELATION_CHAPTERS } from '../data/caseResolution'
+import { CANONICAL_TIMELINE } from '../data/timelineAnswerKey'
+import { UNRESOLVED_MOMENTS } from '../data/timelineOptions'
+import { DECISE_EVIDENCE, MOTIVES, REVELATION_CHAPTERS, SUSPECTS } from '../data/caseResolution'
 import type { MotiveId, SuspectId } from '../data/caseResolution'
 import type { BoardConnection, BoardFeedback, BoardNodeId, BoardPosition } from '../types/evidenceBoard'
-import { createInitialBoardPositions, evaluateNewConnection, makeConnectionId } from '../utils/evidenceBoard'
+import { createInitialBoardPositions, evaluateBoardPair, evaluateNewConnection, makeConnectionId } from '../utils/evidenceBoard'
+
+const INVESTIGATION_STORAGE_KEY = 'the-1147-incident-investigation'
+const INVESTIGATION_STORAGE_VERSION = 1
+
+const safeStorage: StateStorage = {
+  getItem: (name) => {
+    try {
+      return localStorage.getItem(name)
+    } catch {
+      return null
+    }
+  },
+  setItem: (name, value) => {
+    try {
+      localStorage.setItem(name, value)
+    } catch {
+      // Storage may be disabled or full; the in-memory investigation still works.
+    }
+  },
+  removeItem: (name) => {
+    try {
+      localStorage.removeItem(name)
+    } catch {
+      // Storage may be unavailable.
+    }
+  },
+}
 
 const emptyTimelineSubmission = (): TimelineSubmission => ({
   status: 'unsubmitted',
@@ -13,7 +51,22 @@ const emptyTimelineSubmission = (): TimelineSubmission => ({
   outOfOrderCards: [],
 })
 
-type TimelineFieldChanges = Partial<Pick<TimelineEvent, 'actor' | 'action' | 'time'>>
+function createInitialTimelineEvents(): TimelineEvent[] {
+  return UNRESOLVED_MOMENTS.map((moment) => {
+    const canonical = CANONICAL_TIMELINE.find((item) => item.id === moment.id)
+    return {
+      id: moment.id,
+      label: moment.label,
+      actor: canonical?.actor ?? '',
+      action: canonical?.action ?? '',
+      time: '',
+      placed: false,
+      evidenceIds: [],
+      status: 'INCOMPLETE',
+      feedback: '',
+    }
+  })
+}
 
 type AccusationState = {
   selectedSuspect: SuspectId | null
@@ -67,12 +120,13 @@ type InvestigationState = {
   currentChapter: number
   chapterFeedback: string
   caseClosed: boolean
-  addTimelineEvent: () => void
-  updateTimelineEvent: (id: string, changes: TimelineFieldChanges) => void
+  placeTimelineEvent: (id: string, time: string) => void
+  unplaceTimelineEvent: (id: string) => void
+  adjustTimelineEventTime: (id: string, deltaMinutes: number) => void
+  attachTimelineEvidence: (id: string, evidenceId: EvidenceId) => void
+  removeTimelineEvidence: (id: string, evidenceId: EvidenceId) => void
   toggleTimelineEvidence: (id: string, evidenceId: EvidenceId) => void
   validateTimelineEvent: (id: string) => void
-  deleteTimelineEvent: (id: string) => void
-  moveTimelineEvent: (id: string, direction: -1 | 1) => void
   submitTimeline: () => void
   selectAccusationSuspect: (id: SuspectId) => void
   selectAccusationMotive: (id: MotiveId) => void
@@ -82,6 +136,20 @@ type InvestigationState = {
   moveChapter: (direction: -1 | 1) => void
   closeCase: () => void
   resetInvestigation: () => void
+}
+
+type PersistedTimelineEvent = Pick<TimelineEvent, 'id' | 'time' | 'placed' | 'evidenceIds'>
+type PersistedAccusation = Pick<AccusationState, 'selectedSuspect' | 'selectedMotive' | 'selectedEvidence' | 'submitted'>
+type PersistedInvestigationState = {
+  discoveredEvidence: EvidenceId[]
+  boardPositions: Record<BoardNodeId, BoardPosition>
+  boardConnections: BoardConnection[]
+  timelineEvents: PersistedTimelineEvent[]
+  timelineUnlocked: boolean
+  accusation: PersistedAccusation
+  completedChapters: number[]
+  currentChapter: number
+  caseClosed: boolean
 }
 
 const initialBoardFeedback = (): BoardFeedback => ({
@@ -94,16 +162,150 @@ const initialInvestigationState = () => ({
   boardPositions: createInitialBoardPositions(),
   boardConnections: [],
   boardFeedback: initialBoardFeedback(),
-  timelineEvents: [],
+  timelineEvents: createInitialTimelineEvents(),
   timelineSubmission: emptyTimelineSubmission(),
   timelineUnlocked: false,
   nextTimelineEventId: 1,
   ...initialProgress(),
 })
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isEvidenceId(value: unknown): value is EvidenceId {
+  return typeof value === 'string' && EVIDENCE.some((item) => item.id === value)
+}
+
+function restorePersistedState(persisted: unknown, current: InvestigationState): InvestigationState {
+  if (!isRecord(persisted) || ![
+    'discoveredEvidence', 'boardPositions', 'boardConnections', 'timelineEvents',
+    'timelineUnlocked', 'accusation', 'completedChapters', 'currentChapter', 'caseClosed',
+  ].some((key) => key in persisted)) {
+    safeStorage.removeItem(INVESTIGATION_STORAGE_KEY)
+    return current
+  }
+
+  const discoveredEvidence = Array.isArray(persisted.discoveredEvidence)
+    ? [...new Set(persisted.discoveredEvidence.filter(isEvidenceId))]
+    : []
+  const discoveredSet = new Set(discoveredEvidence)
+  const initialPositions = createInitialBoardPositions()
+  const positions = isRecord(persisted.boardPositions) ? persisted.boardPositions : {}
+  const boardPositions = { ...initialPositions }
+  for (const id of Object.keys(initialPositions) as BoardNodeId[]) {
+    const position = positions[id]
+    if (!isRecord(position) || typeof position.x !== 'number' || typeof position.y !== 'number') continue
+    if (!Number.isFinite(position.x) || !Number.isFinite(position.y)) continue
+    boardPositions[id] = {
+      x: clampNormalized(position.x, 0.06, 0.94),
+      y: clampNormalized(position.y, 0.08, 0.92),
+    }
+  }
+
+  const validNodes = new Set(Object.keys(initialPositions))
+  const boardConnections: BoardConnection[] = []
+  const connectionIds = new Set<string>()
+  if (Array.isArray(persisted.boardConnections)) {
+    for (const value of persisted.boardConnections) {
+      if (!isRecord(value) || typeof value.from !== 'string' || typeof value.to !== 'string') continue
+      if (!validNodes.has(value.from) || !validNodes.has(value.to) || value.from === value.to) continue
+      if (!value.from.startsWith('suspect:') && !discoveredSet.has(value.from as EvidenceId)) continue
+      if (!value.to.startsWith('suspect:') && !discoveredSet.has(value.to as EvidenceId)) continue
+      const id = makeConnectionId(value.from as BoardNodeId, value.to as BoardNodeId)
+      if (connectionIds.has(id)) continue
+      connectionIds.add(id)
+      const evaluated = evaluateBoardPair(value.from as BoardNodeId, value.to as BoardNodeId)
+      boardConnections.push({ id, from: value.from as BoardNodeId, to: value.to as BoardNodeId, ...evaluated })
+    }
+  }
+
+  const savedEvents = Array.isArray(persisted.timelineEvents) ? persisted.timelineEvents : []
+  const timelineEvents = createInitialTimelineEvents().map((initialEvent) => {
+    const savedEvent = savedEvents.find((value) => isRecord(value) && value.id === initialEvent.id)
+    const time = isRecord(savedEvent) && typeof savedEvent.time === 'string' ? savedEvent.time : ''
+    const minutes = parseTimelineTime(time)
+    const placed = isRecord(savedEvent)
+      && savedEvent.placed === true
+      && minutes !== undefined
+      && minutes >= TIMELINE_START_MINUTES
+      && minutes <= TIMELINE_END_MINUTES
+    const evidenceIds = isRecord(savedEvent) && Array.isArray(savedEvent.evidenceIds)
+      ? [...new Set(savedEvent.evidenceIds.filter(isEvidenceId).filter((id) => discoveredSet.has(id)))]
+      : []
+    const restored = { ...initialEvent, time: placed ? time : '', placed, evidenceIds }
+    const result = placed ? evaluateTimelineEvent(restored) : undefined
+    return {
+      ...restored,
+      status: result?.status ?? 'INCOMPLETE',
+      feedback: '',
+      matchedEventId: result?.matchedEventId,
+    }
+  })
+
+  const savedAccusation = isRecord(persisted.accusation) ? persisted.accusation : {}
+  const selectedSuspect = SUSPECTS.some((suspect) => suspect.id === savedAccusation.selectedSuspect)
+    ? savedAccusation.selectedSuspect as SuspectId
+    : null
+  const selectedMotive = MOTIVES.some((motive) => motive.id === savedAccusation.selectedMotive)
+    ? savedAccusation.selectedMotive as MotiveId
+    : null
+  const selectedEvidence = Array.isArray(savedAccusation.selectedEvidence)
+    ? [...new Set(savedAccusation.selectedEvidence.filter(isEvidenceId).filter((id) => discoveredSet.has(id)))]
+    : []
+  const timelineUnlocked = persisted.timelineUnlocked === true
+  const accusationSubmitted = savedAccusation.submitted === true
+    && timelineUnlocked
+    && selectedSuspect === 'noah'
+    && selectedMotive === MOTIVES[0].id
+    && DECISE_EVIDENCE.every((id) => selectedEvidence.includes(id))
+  const completedChapters = Array.isArray(persisted.completedChapters)
+    ? [...new Set(persisted.completedChapters.filter((chapter): chapter is number => (
+      typeof chapter === 'number'
+      && Number.isInteger(chapter)
+      && REVELATION_CHAPTERS.some((item) => item.number === chapter)
+    )))]
+    : []
+  const currentChapter = typeof persisted.currentChapter === 'number'
+    && Number.isInteger(persisted.currentChapter)
+    && persisted.currentChapter >= 0
+    && persisted.currentChapter < REVELATION_CHAPTERS.length
+    ? persisted.currentChapter
+    : 0
+  const caseClosed = persisted.caseClosed === true
+    && accusationSubmitted
+    && completedChapters.includes(REVELATION_CHAPTERS[REVELATION_CHAPTERS.length - 1].number)
+
+  return {
+    ...current,
+    discoveredEvidence,
+    boardPositions,
+    boardConnections,
+    boardFeedback: initialBoardFeedback(),
+    timelineEvents,
+    timelineSubmission: {
+      status: timelineUnlocked ? 'correct' : 'unsubmitted',
+      feedback: '',
+      outOfOrderCards: [],
+    },
+    timelineUnlocked,
+    accusation: {
+      selectedSuspect,
+      selectedMotive,
+      selectedEvidence,
+      feedback: '',
+      submitted: accusationSubmitted,
+    },
+    completedChapters,
+    currentChapter,
+    chapterFeedback: '',
+    caseClosed,
+  }
+}
+
 const clampNormalized = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
-export const useInvestigationStore = create<InvestigationState>((set) => ({
+export const useInvestigationStore = create<InvestigationState>()(persist((set) => ({
   ...initialInvestigationState(),
   discoverEvidence: (id) => set((state) => (
     state.discoveredEvidence.includes(id)
@@ -156,27 +358,74 @@ export const useInvestigationStore = create<InvestigationState>((set) => ({
       message: 'Board layout restored. Existing threads preserved.',
     },
   }),
-  addTimelineEvent: () => set((state) => {
-    if (state.timelineEvents.length >= 4) return state
-    const newEvent: TimelineEvent = {
-      id: `event-${state.nextTimelineEventId}`,
-      actor: '',
-      action: '',
-      time: '',
-      evidenceIds: [],
-      status: 'INCOMPLETE',
-      feedback: '',
-    }
+  placeTimelineEvent: (id, time) => set((state) => ({
+    timelineEvents: state.timelineEvents.map((event) => {
+      if (event.id !== id) return event
+      const updated: TimelineEvent = { ...event, time, placed: true }
+      return {
+        ...updated,
+        status: getDraftEventStatus(updated),
+        feedback: '',
+        matchedEventId: undefined,
+      }
+    }),
+    timelineSubmission: emptyTimelineSubmission(),
+  })),
+  unplaceTimelineEvent: (id) => set((state) => ({
+    timelineEvents: state.timelineEvents.map((event) => (
+      event.id !== id
+        ? event
+        : {
+          ...event,
+          time: '',
+          placed: false,
+          status: 'INCOMPLETE',
+          feedback: '',
+          matchedEventId: undefined,
+        }
+    )),
+    timelineSubmission: emptyTimelineSubmission(),
+  })),
+  adjustTimelineEventTime: (id, deltaMinutes) => set((state) => ({
+    timelineEvents: state.timelineEvents.map((event) => {
+      if (event.id !== id || !event.placed) return event
+      const currentMinutes = parseTimelineTime(event.time)
+      if (currentMinutes === undefined) return event
+      const nextTime = minutesToTimelineString(currentMinutes + deltaMinutes)
+      if (nextTime === event.time) return event
+      const updated: TimelineEvent = { ...event, time: nextTime }
+      return {
+        ...updated,
+        status: getDraftEventStatus(updated),
+        feedback: '',
+        matchedEventId: undefined,
+      }
+    }),
+    timelineSubmission: emptyTimelineSubmission(),
+  })),
+  attachTimelineEvidence: (id, evidenceId) => set((state) => {
+    if (!state.discoveredEvidence.includes(evidenceId)) return state
     return {
-      timelineEvents: [...state.timelineEvents, newEvent],
-      nextTimelineEventId: state.nextTimelineEventId + 1,
+      timelineEvents: state.timelineEvents.map((event) => {
+        if (event.id !== id || event.evidenceIds.includes(evidenceId)) return event
+        const updated: TimelineEvent = { ...event, evidenceIds: [...event.evidenceIds, evidenceId] }
+        return {
+          ...updated,
+          status: getDraftEventStatus(updated),
+          feedback: '',
+          matchedEventId: undefined,
+        }
+      }),
       timelineSubmission: emptyTimelineSubmission(),
     }
   }),
-  updateTimelineEvent: (id, changes) => set((state) => ({
+  removeTimelineEvidence: (id, evidenceId) => set((state) => ({
     timelineEvents: state.timelineEvents.map((event) => {
-      if (event.id !== id) return event
-      const updated = { ...event, ...changes }
+      if (event.id !== id || !event.evidenceIds.includes(evidenceId)) return event
+      const updated: TimelineEvent = {
+        ...event,
+        evidenceIds: event.evidenceIds.filter((currentId) => currentId !== evidenceId),
+      }
       return {
         ...updated,
         status: getDraftEventStatus(updated),
@@ -194,7 +443,7 @@ export const useInvestigationStore = create<InvestigationState>((set) => ({
         const evidenceIds = event.evidenceIds.includes(evidenceId)
           ? event.evidenceIds.filter((currentId) => currentId !== evidenceId)
           : [...event.evidenceIds, evidenceId]
-        const updated = { ...event, evidenceIds }
+        const updated: TimelineEvent = { ...event, evidenceIds }
         return {
           ...updated,
           status: getDraftEventStatus(updated),
@@ -218,40 +467,59 @@ export const useInvestigationStore = create<InvestigationState>((set) => ({
     }),
     timelineSubmission: emptyTimelineSubmission(),
   })),
-  deleteTimelineEvent: (id) => set((state) => ({
-    timelineEvents: state.timelineEvents.filter((event) => event.id !== id),
-    timelineSubmission: emptyTimelineSubmission(),
-  })),
-  moveTimelineEvent: (id, direction) => set((state) => {
-    const index = state.timelineEvents.findIndex((event) => event.id === id)
-    const targetIndex = index + direction
-    if (index < 0 || targetIndex < 0 || targetIndex >= state.timelineEvents.length) return state
-    const timelineEvents = [...state.timelineEvents]
-    ;[timelineEvents[index], timelineEvents[targetIndex]] = [timelineEvents[targetIndex], timelineEvents[index]]
-    return { timelineEvents, timelineSubmission: emptyTimelineSubmission() }
-  }),
   submitTimeline: () => set((state) => {
-    if (state.timelineEvents.length !== 4) {
-      return {
-        timelineSubmission: {
-          status: 'unsubmitted',
-          feedback: 'Create four event cards before submitting the chronology.',
-          outOfOrderCards: [],
-        },
+    const evaluatedEvents = state.timelineEvents.map((event) => {
+      if (!event.placed) {
+        return {
+          ...event,
+          status: 'INCOMPLETE' as const,
+          feedback: '',
+          matchedEventId: undefined,
+        }
       }
-    }
-    if (state.timelineEvents.some((event) => event.status !== 'SUPPORTED')) {
+      const result = evaluateTimelineEvent(event)
       return {
+        ...event,
+        status: result.status,
+        feedback: result.feedback,
+        matchedEventId: result.matchedEventId,
+      }
+    })
+
+    if (evaluatedEvents.some((event) => !event.placed)) {
+      return {
+        timelineEvents: evaluatedEvents,
         timelineSubmission: {
-          status: 'unsubmitted',
-          feedback: 'Validate all four cards as SUPPORTED before submitting the chronology.',
+          status: 'incorrect',
+          feedback: 'Place all four unresolved moments onto the night track before submitting.',
           outOfOrderCards: [],
         },
       }
     }
 
-    const result = validateTimelineOrder(state.timelineEvents)
+    const sortedPlaced = [...evaluatedEvents].sort((a, b) => {
+      const timeA = parseTimelineTime(a.time) ?? Number.MAX_SAFE_INTEGER
+      const timeB = parseTimelineTime(b.time) ?? Number.MAX_SAFE_INTEGER
+      return timeA - timeB
+    })
+
+    if (evaluatedEvents.some((event) => event.status !== 'SUPPORTED')) {
+      const unsupportedEvent = evaluatedEvents.find((event) => event.status !== 'SUPPORTED')
+      return {
+        timelineEvents: evaluatedEvents,
+        timelineSubmission: {
+          status: 'incorrect',
+          feedback: unsupportedEvent
+            ? `${unsupportedEvent.label}: ${unsupportedEvent.feedback}`
+            : 'One or more moments conflict with the collected records.',
+          outOfOrderCards: [],
+        },
+      }
+    }
+
+    const result = validateTimelineOrder(sortedPlaced)
     return {
+      timelineEvents: evaluatedEvents,
       timelineSubmission: result,
       timelineUnlocked: state.timelineUnlocked || result.status === 'correct',
     }
@@ -277,16 +545,16 @@ export const useInvestigationStore = create<InvestigationState>((set) => ({
       return { accusation: { ...state.accusation, feedback: 'Complete the suspect, motive, and evidence chain before submitting.' } }
     }
     if (state.accusation.selectedSuspect !== 'noah') {
-      return { accusation: { ...state.accusation, feedback: 'The selected attribution is not supported by the direct contact and recorded confrontation.' } }
+      return { accusation: { ...state.accusation, feedback: 'The visitor log and recorded exchange place Noah, not the selected suspect, in the critical window.' } }
     }
     if (state.accusation.selectedMotive !== MOTIVES[0].id) {
       return { accusation: { ...state.accusation, feedback: 'That motive does not account for the dispute captured in the recovered recording.' } }
     }
     if (!DECISE_EVIDENCE.every((id) => state.accusation.selectedEvidence.includes(id))) {
-      return { accusation: { ...state.accusation, feedback: 'The submitted records do not yet establish contact, opportunity, and the confrontation together.' } }
+      return { accusation: { ...state.accusation, feedback: 'Include the historical recording and the present-night records that establish contact, opportunity, and confrontation.' } }
     }
     return {
-      accusation: { ...state.accusation, feedback: 'The accusation is supported. The evidence chain is consistent.', submitted: true },
+      accusation: { ...state.accusation, feedback: 'Strongest supported attribution: Noah. The record establishes motive context, presence, and confrontation, but not the physical cause of death.', submitted: true },
       currentChapter: 0,
       chapterFeedback: '',
     }
@@ -316,5 +584,41 @@ export const useInvestigationStore = create<InvestigationState>((set) => ({
     if (!state.accusation.submitted || !state.completedChapters.includes(finalChapter.number)) return state
     return { caseClosed: true }
   }),
-  resetInvestigation: () => set(() => initialInvestigationState()),
+  resetInvestigation: () => {
+    set(() => initialInvestigationState())
+    safeStorage.removeItem(INVESTIGATION_STORAGE_KEY)
+  },
+}), {
+  name: INVESTIGATION_STORAGE_KEY,
+  version: INVESTIGATION_STORAGE_VERSION,
+  storage: createJSONStorage(() => safeStorage),
+  partialize: (state): PersistedInvestigationState => ({
+    discoveredEvidence: state.discoveredEvidence,
+    boardPositions: state.boardPositions,
+    boardConnections: state.boardConnections,
+    timelineEvents: state.timelineEvents.map(({ id, time, placed, evidenceIds }) => ({
+      id,
+      time,
+      placed,
+      evidenceIds,
+    })),
+    timelineUnlocked: state.timelineUnlocked,
+    accusation: {
+      selectedSuspect: state.accusation.selectedSuspect,
+      selectedMotive: state.accusation.selectedMotive,
+      selectedEvidence: state.accusation.selectedEvidence,
+      submitted: state.accusation.submitted,
+    },
+    completedChapters: state.completedChapters,
+    currentChapter: state.currentChapter,
+    caseClosed: state.caseClosed,
+  }),
+  migrate: () => {
+    safeStorage.removeItem(INVESTIGATION_STORAGE_KEY)
+    return {} as PersistedInvestigationState
+  },
+  merge: (persistedState, currentState) => restorePersistedState(persistedState, currentState),
+  onRehydrateStorage: () => (_state, error) => {
+    if (error) safeStorage.removeItem(INVESTIGATION_STORAGE_KEY)
+  },
 }))

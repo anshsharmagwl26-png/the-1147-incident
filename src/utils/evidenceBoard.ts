@@ -48,6 +48,7 @@ export const SUSPECT_BOARD_CARDS: readonly SuspectBoardCard[] = [
 export type CanonicalDeduction = {
   id: DeductionId
   code: string
+  title: string
   evidenceIds: readonly EvidenceId[]
   summary: string
 }
@@ -56,18 +57,21 @@ export const CANONICAL_DEDUCTIONS: readonly CanonicalDeduction[] = [
   {
     id: 'mara-visit',
     code: '01',
+    title: "MARA'S CONCEALED VISIT",
     evidenceIds: ['E2', 'E7'],
     summary: 'E2 + E7: Mara concealed her visit, but her visit ended before the murder.',
   },
   {
     id: 'theatre-incident',
     code: '02',
+    title: 'THE THEATRE INCIDENT',
     evidenceIds: ['E3', 'E4', 'E5'],
     summary: 'E3 + E4 + E5: The group concealed the old abandoned-theatre incident.',
   },
   {
     id: 'noah-confrontation',
     code: '03',
+    title: "NOAH'S CONFRONTATION",
     evidenceIds: ['E6', 'E7', 'E8'],
     summary: "E6 + E7 + E8: Noah received Daniel's message, arrived at the apartment and confronted him around 11:47 PM.",
   },
@@ -151,7 +155,7 @@ const PAIR_EVALUATIONS: Record<string, { status: 'corroborated' | 'contradicted'
   },
   [pairKey('suspect:ethan', 'E4')]: {
     status: 'corroborated',
-    message: 'The archived service-key ledger records Ethan Cole requesting theatre access four years ago.',
+    message: 'The archived service-key ledger records Ethan Reeves requesting theatre access four years ago.',
   },
   [pairKey('suspect:ethan', 'E7')]: {
     status: 'corroborated',
@@ -193,7 +197,7 @@ const PAIR_EVALUATIONS: Record<string, { status: 'corroborated' | 'contradicted'
   },
   [pairKey('suspect:mara', 'E4')]: {
     status: 'contradicted',
-    message: 'The service-key record names Ethan Cole, not Mara.',
+    message: 'The service-key record names Ethan Reeves, not Mara.',
   },
   [pairKey('suspect:ethan', 'E2')]: {
     status: 'contradicted',
@@ -221,7 +225,7 @@ const PAIR_EVALUATIONS: Record<string, { status: 'corroborated' | 'contradicted'
   },
   [pairKey('suspect:noah', 'E4')]: {
     status: 'contradicted',
-    message: 'The service-key log records Ethan Cole requesting access, not Noah.',
+    message: 'The service-key log records Ethan Reeves requesting access, not Noah.',
   },
 }
 

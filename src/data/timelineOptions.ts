@@ -21,3 +21,33 @@ export const TIMELINE_ACTIONS = [
 ] as const
 
 export type TimelineAction = (typeof TIMELINE_ACTIONS)[number]
+
+export type UnresolvedMomentMeta = {
+  id: 'mara-visit' | 'ethan-visit' | 'noah-arrival' | 'noah-confrontation'
+  label: string
+  prompt: string
+}
+
+// Intentionally non-chronological arrangement for player reconstruction.
+export const UNRESOLVED_MOMENTS: readonly UnresolvedMomentMeta[] = [
+  {
+    id: 'noah-arrival',
+    label: "Noah's arrival at Daniel's apartment",
+    prompt: 'Late-night building entry following a message',
+  },
+  {
+    id: 'mara-visit',
+    label: "Mara's visit and argument",
+    prompt: 'Earlier personal conversation and departure',
+  },
+  {
+    id: 'noah-confrontation',
+    label: 'The fatal confrontation',
+    prompt: 'Dispute near the incident hour',
+  },
+  {
+    id: 'ethan-visit',
+    label: "Ethan's visit",
+    prompt: 'Family visit regarding the theatre archive',
+  },
+] as const

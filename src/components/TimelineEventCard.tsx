@@ -1,110 +1,183 @@
-import { ArrowDown, ArrowUp, Check, Trash2 } from 'lucide-react'
-import { EVIDENCE, type EvidenceId } from '../data/evidence'
-import { TIMELINE_ACTIONS, TIMELINE_ACTORS } from '../data/timelineOptions'
+import { X } from 'lucide-react'
+import { useRef, useState } from 'react'
+import type { EvidenceId } from '../data/evidence'
 import type { TimelineEvent } from '../types/timeline'
-import { formatTimelineTime } from '../utils/timelineValidation'
+import {
+  formatTimelineTime,
+  getClampedCardPercent,
+  getTimelinePercent,
+  minutesToTimelineString,
+  parseTimelineTime,
+  TIMELINE_SPAN_MINUTES,
+} from '../utils/timelineValidation'
 
 type TimelineEventCardProps = {
   event: TimelineEvent
-  position: number
-  totalEvents: number
-  discoveredEvidence: EvidenceId[]
+  chronologicalIndex: number | null
+  isSelected: boolean
+  isDropTarget: boolean
   outOfOrder: boolean
-  onUpdate: (changes: Partial<Pick<TimelineEvent, 'actor' | 'action' | 'time'>>) => void
-  onToggleEvidence: (id: EvidenceId) => void
-  onValidate: () => void
-  onMove: (direction: -1 | 1) => void
-  onDelete: () => void
+  trackRef: React.RefObject<HTMLDivElement | null>
+  onSelect: () => void
+  onMoveTime: (time: string) => void
+  onAdjustMinutes: (delta: number) => void
+  onUnplace: () => void
+  onRemoveEvidence: (evidenceId: EvidenceId) => void
 }
 
 function TimelineEventCard({
   event,
-  position,
-  totalEvents,
-  discoveredEvidence,
+  chronologicalIndex,
+  isSelected,
+  isDropTarget,
   outOfOrder,
-  onUpdate,
-  onToggleEvidence,
-  onValidate,
-  onMove,
-  onDelete,
+  trackRef,
+  onSelect,
+  onMoveTime,
+  onAdjustMinutes,
+  onUnplace,
+  onRemoveEvidence,
 }: TimelineEventCardProps) {
-  const availableEvidence = EVIDENCE.filter((item) => discoveredEvidence.includes(item.id))
-  const statusClass = event.status.toLowerCase()
+  const dragRef = useRef<{
+    pointerId: number
+    startClientX: number
+    startMinutes: number
+    moved: boolean
+  } | null>(null)
+  const [dragging, setDragging] = useState(false)
+
+  const truePercent = getTimelinePercent(event.time)
+  const cardPercent = getClampedCardPercent(truePercent)
+  const statusKey = event.status.toLowerCase()
+
+  function handlePointerDown(pointerEvent: React.PointerEvent<HTMLElement>) {
+    if (pointerEvent.button !== 0 && pointerEvent.pointerType === 'mouse') return
+    if ((pointerEvent.target as HTMLElement).closest('button')) return
+
+    const startMinutes = parseTimelineTime(event.time)
+    if (startMinutes === undefined) return
+
+    pointerEvent.preventDefault()
+    pointerEvent.stopPropagation()
+    pointerEvent.currentTarget.setPointerCapture(pointerEvent.pointerId)
+
+    dragRef.current = {
+      pointerId: pointerEvent.pointerId,
+      startClientX: pointerEvent.clientX,
+      startMinutes,
+      moved: false,
+    }
+    onSelect()
+  }
+
+  function handlePointerMove(pointerEvent: React.PointerEvent<HTMLElement>) {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== pointerEvent.pointerId) return
+    const rect = trackRef.current?.getBoundingClientRect()
+    if (!rect || rect.width === 0) return
+
+    const deltaX = pointerEvent.clientX - drag.startClientX
+    if (!drag.moved && Math.abs(deltaX) <= 4) return
+
+    if (!drag.moved) {
+      drag.moved = true
+      setDragging(true)
+    }
+
+    const deltaMinutes = Math.round((deltaX / rect.width) * TIMELINE_SPAN_MINUTES)
+    const nextTime = minutesToTimelineString(drag.startMinutes + deltaMinutes)
+    if (nextTime !== event.time) {
+      onMoveTime(nextTime)
+    }
+  }
+
+  function handlePointerUp(pointerEvent: React.PointerEvent<HTMLElement>) {
+    const drag = dragRef.current
+    if (!drag || drag.pointerId !== pointerEvent.pointerId) return
+    if (pointerEvent.currentTarget.hasPointerCapture(pointerEvent.pointerId)) {
+      pointerEvent.currentTarget.releasePointerCapture(pointerEvent.pointerId)
+    }
+    dragRef.current = null
+    setDragging(false)
+  }
+
+  function handleKeyDown(keyEvent: React.KeyboardEvent<HTMLElement>) {
+    if ((keyEvent.target as HTMLElement).closest('button')) return
+    const step = keyEvent.shiftKey ? 5 : 1
+    if (keyEvent.key === 'ArrowLeft') {
+      keyEvent.preventDefault()
+      onAdjustMinutes(-step)
+    } else if (keyEvent.key === 'ArrowRight') {
+      keyEvent.preventDefault()
+      onAdjustMinutes(step)
+    } else if (keyEvent.key === 'Delete' || keyEvent.key === 'Backspace') {
+      keyEvent.preventDefault()
+      onUnplace()
+    } else if (keyEvent.key === 'Enter' || keyEvent.key === ' ') {
+      keyEvent.preventDefault()
+      onSelect()
+    }
+  }
 
   return (
-    <article className={`timeline-event-card${outOfOrder ? ' timeline-event-card--out-of-order' : ''}`}>
-      <header className="timeline-card-header">
-        <div className="timeline-card-index">
-          <span className="timeline-node" />
-          <span>EVENT {String(position).padStart(2, '0')}</span>
-          <span className="timeline-card-time">{formatTimelineTime(event.time)}</span>
-        </div>
-        <div className="timeline-card-actions">
-          <span className={`timeline-status timeline-status--${statusClass}`}>{event.status}</span>
-          <button type="button" className="timeline-icon-button" aria-label={`Move event ${position} earlier`} disabled={position === 1} onClick={() => onMove(-1)}>
-            <ArrowUp size={15} aria-hidden="true" />
-          </button>
-          <button type="button" className="timeline-icon-button" aria-label={`Move event ${position} later`} disabled={position === totalEvents} onClick={() => onMove(1)}>
-            <ArrowDown size={15} aria-hidden="true" />
-          </button>
-          <button type="button" className="timeline-icon-button timeline-icon-button--delete" aria-label={`Delete event ${position}`} onClick={onDelete}>
-            <Trash2 size={15} aria-hidden="true" />
-          </button>
-        </div>
-      </header>
-
-      <div className="timeline-fields">
-        <label className="timeline-field">
-          <span>ACTOR</span>
-          <select value={event.actor} onChange={(change) => onUpdate({ actor: change.target.value as TimelineEvent['actor'] })}>
-            <option value="">SELECT PERSON</option>
-            {TIMELINE_ACTORS.map((actor) => <option key={actor} value={actor}>{actor}</option>)}
-          </select>
-        </label>
-        <label className="timeline-field timeline-field--action">
-          <span>ACTION</span>
-          <select value={event.action} onChange={(change) => onUpdate({ action: change.target.value as TimelineEvent['action'] })}>
-            <option value="">SELECT ACTION</option>
-            {TIMELINE_ACTIONS.map((action) => <option key={action} value={action}>{action}</option>)}
-          </select>
-        </label>
-        <label className="timeline-field timeline-field--time">
-          <span>TIME</span>
-          <input type="time" step="60" value={event.time} onChange={(change) => onUpdate({ time: change.target.value })} aria-label={`Time for event ${position}`} />
-        </label>
+    <article
+      role="button"
+      tabIndex={0}
+      data-timeline-drop-id={event.id}
+      aria-label={`${event.label}, placed at ${formatTimelineTime(event.time)}, status ${event.status}. Use Left and Right arrow keys to adjust time.`}
+      aria-pressed={isSelected}
+      className={`night-marker night-marker--${statusKey}${isSelected ? ' is-selected' : ''}${dragging ? ' is-dragging' : ''}${isDropTarget ? ' is-drop-target' : ''}${outOfOrder ? ' is-out-of-order' : ''}`}
+      style={{ left: `${cardPercent}%` }}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
+      onKeyDown={handleKeyDown}
+      onClick={(clickEvent) => {
+        if ((clickEvent.target as HTMLElement).closest('button')) return
+        onSelect()
+      }}
+    >
+      <div className="night-marker-topline">
+        <span className="night-marker-order">
+          {chronologicalIndex !== null ? String(chronologicalIndex + 1).padStart(2, '0') : '--'}
+        </span>
+        <span className="night-marker-time">{formatTimelineTime(event.time)}</span>
+        <span className={`night-marker-status night-marker-status--${statusKey}`}>
+          {event.status === 'SUPPORTED'
+            ? 'SUPPORTED'
+            : event.status === 'CONTRADICTED'
+              ? 'CONFLICT'
+              : event.evidenceIds.length === 0
+                ? 'NEEDS PROOF'
+                : 'UNVERIFIED'}
+        </span>
       </div>
 
-      <fieldset className="timeline-evidence-fieldset">
-        <legend>SUPPORTING EVIDENCE <small>SELECT ALL THAT APPLY</small></legend>
-        {availableEvidence.length === 0 ? (
-          <p className="timeline-no-evidence">No evidence is available in the investigation file.</p>
-        ) : (
-          <div className="timeline-evidence-choices">
-            {availableEvidence.map((item) => (
-              <label className={`timeline-evidence-choice${event.evidenceIds.includes(item.id) ? ' is-selected' : ''}`} key={item.id}>
-                <input
-                  type="checkbox"
-                  checked={event.evidenceIds.includes(item.id)}
-                  onChange={() => onToggleEvidence(item.id)}
-                />
-                <span className="timeline-evidence-choice-id">{item.id}</span>
-                <span>{item.title}</span>
-              </label>
-            ))}
-          </div>
-        )}
-      </fieldset>
+      <strong className="night-marker-title">{event.label}</strong>
 
-      <footer className="timeline-card-footer">
-        <p className={`timeline-feedback${event.status === 'CONTRADICTED' ? ' timeline-feedback--contradicted' : ''}`} aria-live="polite">
-          {event.feedback || 'Build a claim from the records, then validate it.'}
-        </p>
-        <button type="button" className="timeline-validate-button" onClick={onValidate}>
-          <Check size={14} aria-hidden="true" />
-          VALIDATE EVENT
-        </button>
-      </footer>
+      <div className="night-marker-evidence" aria-label="Attached evidence">
+        {event.evidenceIds.length === 0 ? (
+          <span className="night-marker-drop-hint">Drop evidence here</span>
+        ) : (
+          event.evidenceIds.map((evidenceId) => (
+            <button
+              key={evidenceId}
+              type="button"
+              className="night-evidence-chip"
+              title={`Remove ${evidenceId}`}
+              aria-label={`Remove ${evidenceId} from ${event.label}`}
+              onClick={(clickEvent) => {
+                clickEvent.stopPropagation()
+                onRemoveEvidence(evidenceId)
+              }}
+            >
+              <span>{evidenceId}</span>
+              <X size={10} aria-hidden="true" />
+            </button>
+          ))
+        )}
+      </div>
     </article>
   )
 }

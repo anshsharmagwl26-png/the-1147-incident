@@ -312,7 +312,8 @@ function EvidenceCollection({ discoveredIds, onReview, onClose, onOpenTimeline }
                   })}
                 >
                   <span>{deduction.code}</span>
-                  <strong>{unlocked ? deduction.evidenceIds.join(' + ') : 'UNVERIFIED'}</strong>
+                  <strong>{deduction.title}</strong>
+                  <small>{unlocked ? deduction.evidenceIds.join(' + ') : 'UNVERIFIED'}</small>
                 </button>
               )
             })}
@@ -476,20 +477,24 @@ function EvidenceCollection({ discoveredIds, onReview, onClose, onOpenTimeline }
 
         <footer className="board-footer">
           {onOpenTimeline ? (
-            <div className={`board-timeline-gate${remainingEvidence === 0 ? ' is-unlocked' : ''}`}>
+            <div className={`board-timeline-gate${remainingEvidence === 0 && unlockedDeductions.size === CANONICAL_DEDUCTIONS.length ? ' is-unlocked' : ''}`}>
               <div>
                 <span className="timeline-board-kicker">NEXT ANALYTICAL STEP</span>
                 {remainingEvidence > 0 ? (
                   <p>
-                    <strong>TIMELINE LOCKED</strong> — {remainingEvidence} evidence {remainingEvidence === 1 ? 'record remains' : 'records remain'} in the apartment.
+                    <strong>SEARCH THE APARTMENT</strong> — {remainingEvidence} evidence {remainingEvidence === 1 ? 'record remains' : 'records remain'} to examine.
+                  </p>
+                ) : unlockedDeductions.size < CANONICAL_DEDUCTIONS.length ? (
+                  <p>
+                    <strong>BUILD THE CASE</strong> — establish {CANONICAL_DEDUCTIONS.length - unlockedDeductions.size} remaining board {CANONICAL_DEDUCTIONS.length - unlockedDeductions.size === 1 ? 'deduction' : 'deductions'} before reconstructing the night.
                   </p>
                 ) : (
                   <p>
-                    <strong>ALL EIGHT RECORDS DOCUMENTED</strong> — Reconstruct the night from your collected evidence.
+                    <strong>THREE DEDUCTIONS ESTABLISHED</strong> — Reconstruct the night from your collected records.
                   </p>
                 )}
               </div>
-              {remainingEvidence === 0 && (
+              {remainingEvidence === 0 && unlockedDeductions.size === CANONICAL_DEDUCTIONS.length && (
                 <button type="button" className="timeline-unlock-button" onClick={onOpenTimeline}>
                   RECONSTRUCT THE NIGHT <ArrowUpRight size={15} aria-hidden="true" />
                 </button>
