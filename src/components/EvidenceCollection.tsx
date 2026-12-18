@@ -5,10 +5,12 @@ type EvidenceCollectionProps = {
   discoveredIds: EvidenceId[]
   onReview: (id: EvidenceId) => void
   onClose: () => void
+  onOpenTimeline?: () => void
 }
 
-function EvidenceCollection({ discoveredIds, onReview, onClose }: EvidenceCollectionProps) {
+function EvidenceCollection({ discoveredIds, onReview, onClose, onOpenTimeline }: EvidenceCollectionProps) {
   const discovered = EVIDENCE.filter((item) => discoveredIds.includes(item.id))
+  const remainingEvidence = EVIDENCE.length - discoveredIds.length
 
   return (
     <div className="evidence-backdrop evidence-backdrop--collection" onMouseDown={(event) => {
@@ -42,6 +44,25 @@ function EvidenceCollection({ discoveredIds, onReview, onClose }: EvidenceCollec
             </button>
           ))}
         </div>
+        {onOpenTimeline && (
+          <section className={`timeline-unlock-block${remainingEvidence === 0 ? ' is-unlocked' : ''}`}>
+            <span className="timeline-board-kicker">NEXT ANALYTICAL STEP</span>
+            {remainingEvidence > 0 ? (
+              <>
+                <strong>TIMELINE RECONSTRUCTION LOCKED</strong>
+                <p>{remainingEvidence} evidence {remainingEvidence === 1 ? 'item' : 'items'} remain to be discovered.</p>
+              </>
+            ) : (
+              <>
+                <strong>ALL EIGHT RECORDS DOCUMENTED</strong>
+                <p>Reconstruct the sequence of events from the collected evidence.</p>
+                <button type="button" className="timeline-unlock-button" onClick={onOpenTimeline}>
+                  RECONSTRUCT THE NIGHT <ArrowUpRight size={15} aria-hidden="true" />
+                </button>
+              </>
+            )}
+          </section>
+        )}
         <footer className="collection-footer">THE 11:47 INCIDENT <span>FIELD NOTES / PRIVATE</span></footer>
       </section>
     </div>

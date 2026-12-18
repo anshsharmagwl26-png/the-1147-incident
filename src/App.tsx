@@ -1,8 +1,9 @@
 import { lazy, Suspense, useState } from 'react'
 import './App.css'
 
-type Screen = 'menu' | 'briefing' | 'apartment'
+type Screen = 'menu' | 'briefing' | 'apartment' | 'timeline'
 const ApartmentGame = lazy(() => import('./components/ApartmentGame'))
+const TimelineBoard = lazy(() => import('./components/TimelineBoard'))
 
 function CrimeScene() {
   return (
@@ -152,7 +153,15 @@ function App() {
       )}
       {screen === 'apartment' && (
         <Suspense fallback={<main className="screen apartment-loading">OPENING APARTMENT</main>}>
-          <ApartmentGame onReturn={() => setScreen('briefing')} />
+          <ApartmentGame
+            onReturn={() => setScreen('briefing')}
+            onOpenTimeline={() => setScreen('timeline')}
+          />
+        </Suspense>
+      )}
+      {screen === 'timeline' && (
+        <Suspense fallback={<main className="screen apartment-loading">OPENING CASE BOARD</main>}>
+          <TimelineBoard onReturn={() => setScreen('apartment')} />
         </Suspense>
       )}
     </div>

@@ -11,9 +11,10 @@ let activeGame: Phaser.Game | undefined
 
 type ApartmentGameProps = {
   onReturn: () => void
+  onOpenTimeline: () => void
 }
 
-function ApartmentGame({ onReturn }: ApartmentGameProps) {
+function ApartmentGame({ onReturn, onOpenTimeline }: ApartmentGameProps) {
   const hostRef = useRef<HTMLDivElement>(null)
   const [area, setArea] = useState<ApartmentArea>('ENTRY HALLWAY')
   const [nearbyEvidenceId, setNearbyEvidenceId] = useState<EvidenceId | null>(null)
@@ -138,6 +139,7 @@ function ApartmentGame({ onReturn }: ApartmentGameProps) {
           discoveredIds={discoveredEvidence}
           onReview={reviewEvidence}
           onClose={closeCollection}
+          onOpenTimeline={onOpenTimeline}
         />
       )}
     </main>
