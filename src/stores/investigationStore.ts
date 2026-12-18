@@ -4,6 +4,8 @@ import { getDraftEventStatus, validateTimelineEvent as evaluateTimelineEvent, va
 import type { TimelineEvent, TimelineSubmission } from '../types/timeline'
 import { DECISE_EVIDENCE, MOTIVES, REVELATION_CHAPTERS } from '../data/caseResolution'
 import type { MotiveId, SuspectId } from '../data/caseResolution'
+import type { BoardConnection, BoardFeedback, BoardNodeId, BoardPosition } from '../types/evidenceBoard'
+import { createInitialBoardPositions, evaluateNewConnection, makeConnectionId } from '../utils/evidenceBoard'
 
 const emptyTimelineSubmission = (): TimelineSubmission => ({
   status: 'unsubmitted',
@@ -48,6 +50,14 @@ const initialProgress = (): InvestigationProgressState => ({
 type InvestigationState = {
   discoveredEvidence: EvidenceId[]
   discoverEvidence: (id: EvidenceId) => void
+  boardPositions: Record<BoardNodeId, BoardPosition>
+  boardConnections: BoardConnection[]
+  boardFeedback: BoardFeedback
+  moveBoardNode: (id: BoardNodeId, position: BoardPosition) => void
+  connectBoardNodes: (from: BoardNodeId, to: BoardNodeId) => void
+  removeBoardConnection: (id: string) => void
+  setBoardFeedback: (feedback: BoardFeedback) => void
+  resetBoardLayout: () => void
   timelineEvents: TimelineEvent[]
   timelineSubmission: TimelineSubmission
   timelineUnlocked: boolean
@@ -74,14 +84,24 @@ type InvestigationState = {
   resetInvestigation: () => void
 }
 
+const initialBoardFeedback = (): BoardFeedback => ({
+  status: 'neutral',
+  message: 'Drag cards to organize the case. Drag from one pin to another to link records.',
+})
+
 const initialInvestigationState = () => ({
   discoveredEvidence: [],
+  boardPositions: createInitialBoardPositions(),
+  boardConnections: [],
+  boardFeedback: initialBoardFeedback(),
   timelineEvents: [],
   timelineSubmission: emptyTimelineSubmission(),
   timelineUnlocked: false,
   nextTimelineEventId: 1,
   ...initialProgress(),
 })
+
+const clampNormalized = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
 export const useInvestigationStore = create<InvestigationState>((set) => ({
   ...initialInvestigationState(),
@@ -90,6 +110,52 @@ export const useInvestigationStore = create<InvestigationState>((set) => ({
       ? state
       : { discoveredEvidence: [...state.discoveredEvidence, id] }
   )),
+  moveBoardNode: (id, position) => set((state) => ({
+    boardPositions: {
+      ...state.boardPositions,
+      [id]: {
+        x: clampNormalized(position.x, 0.06, 0.94),
+        y: clampNormalized(position.y, 0.08, 0.92),
+      },
+    },
+  })),
+  connectBoardNodes: (from, to) => set((state) => {
+    if (from === to) return state
+    const connectionId = makeConnectionId(from, to)
+    const existing = state.boardConnections.find((item) => item.id === connectionId)
+    if (existing) {
+      return {
+        boardFeedback: {
+          status: existing.status === 'contradicted' ? 'contradicted' : 'corroborated',
+          message: existing.message,
+        },
+      }
+    }
+    const { connection, feedback } = evaluateNewConnection(from, to, state.boardConnections)
+    return {
+      boardConnections: [...state.boardConnections, connection],
+      boardFeedback: feedback,
+    }
+  }),
+  removeBoardConnection: (id) => set((state) => {
+    const nextConnections = state.boardConnections.filter((item) => item.id !== id)
+    if (nextConnections.length === state.boardConnections.length) return state
+    return {
+      boardConnections: nextConnections,
+      boardFeedback: {
+        status: 'neutral',
+        message: 'Thread removed from the board.',
+      },
+    }
+  }),
+  setBoardFeedback: (feedback) => set({ boardFeedback: feedback }),
+  resetBoardLayout: () => set({
+    boardPositions: createInitialBoardPositions(),
+    boardFeedback: {
+      status: 'neutral',
+      message: 'Board layout restored. Existing threads preserved.',
+    },
+  }),
   addTimelineEvent: () => set((state) => {
     if (state.timelineEvents.length >= 4) return state
     const newEvent: TimelineEvent = {
@@ -250,12 +316,5 @@ export const useInvestigationStore = create<InvestigationState>((set) => ({
     if (!state.accusation.submitted || !state.completedChapters.includes(finalChapter.number)) return state
     return { caseClosed: true }
   }),
-  resetInvestigation: () => set(() => ({
-    ...initialInvestigationState(),
-    discoverEvidence: (id) => set((state) => (
-      state.discoveredEvidence.includes(id)
-        ? state
-        : { discoveredEvidence: [...state.discoveredEvidence, id] }
-    )),
-  })),
+  resetInvestigation: () => set(() => initialInvestigationState()),
 }))
